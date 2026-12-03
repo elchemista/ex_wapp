@@ -62,4 +62,40 @@ defmodule ExWapp.SignalTest do
 
     assert state.sessions == sessions
   end
+
+  test "bootstrap resolves alternate device identifiers and recovers unusable local prekeys" do
+    {:ok, _, initial} = Signal.bootstrap(%{device_attrs: 9})
+
+    for {attrs, expected} <- [
+          {7, 7},
+          {"13", 13},
+          {"unknown", 0},
+          {%{jid: %{device: 4}}, 4},
+          {%{jid: :bad, device_id: -1}, 9},
+          {%{jid: "1555@s.whatsapp.net"}, 9}
+        ] do
+      assert {:ok, %{device_id: ^expected}, _} =
+               Signal.bootstrap(%{device_attrs: attrs, current_signal: initial})
+    end
+
+    damaged = %{
+      initial
+      | prekeys: %{11 => :incomplete},
+        signed_prekeys: %{7 => %{}},
+        next_prekey_id: nil
+    }
+
+    assert {:ok, info, repaired} = Signal.bootstrap(%{current_signal: damaged})
+    assert info.prekey.id == 12
+    assert info.signed_prekey.id == 8
+
+    assert Keys.verify(
+             initial.identity_key.public,
+             info.signed_prekey.public,
+             info.signed_prekey.signature
+           )
+
+    assert repaired.next_prekey_id == 13
+    assert {:error, :invalid_parameters} = Signal.bootstrap(nil)
+  end
 end

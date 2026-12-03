@@ -115,4 +115,61 @@ defmodule ExWapp.Session.Outbound.PrekeysTest do
     refute_receive {:fetched_prekey, ^returned}
     assert Map.keys(bundles) |> Enum.sort() == Enum.sort([returned, missing])
   end
+
+  test "server count parsing and refill thresholds handle absent or malformed count nodes" do
+    alias ExWapp.Binary.Node
+
+    for {value, expected} <- [{nil, 0}, {"invalid", 0}, {[], 0}, {12, 12}] do
+      assert ExWapp.Prekeys.parse_count_response([
+               %Node{tag: "other"},
+               %Node{tag: "count", attrs: %{"value" => value}}
+             ]) == expected
+    end
+
+    assert ExWapp.Prekeys.parse_count_response(nil) == 0
+    assert ExWapp.Prekeys.initial_upload?(0, 0)
+    refute ExWapp.Prekeys.initial_upload?(0, 1)
+    assert ExWapp.Prekeys.needs_upload?(0, 50)
+    refute ExWapp.Prekeys.needs_upload?(50, 50)
+    assert ExWapp.Prekeys.needs_upload?(10, 5, %{prekeys: %{min_threshold: 6}})
+  end
+
+  test "missing upload credentials identify the missing key before reserving any prekeys" do
+    store = ExWapp.Store.Memory.new()
+
+    for {signal, reason} <- [
+          {%{}, :missing_registration_id},
+          {%{registration_id: 1}, :missing_identity_public},
+          {%{registration_id: 1, identity_key: %{public: <<1::256>>}}, :missing_signed_prekey}
+        ] do
+      :ok = ExWapp.Store.put(store, :signal, signal)
+      assert {:error, ^reason} = ExWapp.Prekeys.build_prekey_upload(store)
+      assert ExWapp.Store.get(store, :signal) == signal
+    end
+
+    :ok = ExWapp.Store.put(store, :identity, %{public: <<1::256>>})
+    :ok = ExWapp.Store.put(store, :signal, %{registration_id: 1})
+    assert {:error, :missing_signed_prekey} = ExWapp.Prekeys.build_prekey_upload(store)
+  end
+
+  test "group prekey lookup falls back per device and reports which device failed" do
+    sessions = SessionStore.new()
+    devices = ["1555:1@s.whatsapp.net", "1555:2@s.whatsapp.net"]
+    batch = fn ^devices, ^sessions -> {:error, :timeout} end
+    individual = fn jid, current -> {:ok, current, %{jid => %{jid: jid}}} end
+
+    assert {^sessions, bundles} =
+             Prekeys.fetch_group(devices, sessions, :group, batch, individual)
+
+    assert Map.keys(bundles) |> Enum.sort() == devices
+    [first, second] = devices
+
+    partial = fn
+      ^first, current -> individual.(first, current)
+      ^second, _ -> {:error, :unavailable}
+    end
+
+    assert {{:error, {:prekey_fetch_failed, ^second, :unavailable}}, %{}} =
+             Prekeys.fetch_group(devices, sessions, :group, batch, partial)
+  end
 end

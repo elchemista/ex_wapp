@@ -320,4 +320,27 @@ defmodule ExWapp.Message.Handler.Inbound.SyncTest do
     byte = Bitwise.bor(Bitwise.band(value, 0x7F), 0x80)
     <<byte>> <> encode_varint(Bitwise.bsr(value, 7))
   end
+
+  test "history sync skips incomplete entries and keeps valid siblings when replayed" do
+    jid = "1555@s.whatsapp.net"
+
+    parsed = %{
+      sync_type: :RECENT,
+      conversations: [%{jid: jid, messages: [nil, %{text: "from history"}]}, %{messages: []}],
+      lid_mappings: [nil, {"", jid}],
+      call_log_records: [%{}]
+    }
+
+    state = %{store: Memory.new()}
+
+    for _ <- 1..2 do
+      assert ^state = Sync.apply_history_sync(parsed, nil, state, jid, "chunk")
+    end
+
+    assert [%{id: "history-sync-" <> _, text: "from history", timestamp: 0}] =
+             Chat.messages(state.store, jid)
+
+    assert Store.get(state.store, :lid_mapping, %{}) == %{}
+    assert %{} = Sync.apply_history_sync(parsed, nil, %{}, jid, "no-store")
+  end
 end

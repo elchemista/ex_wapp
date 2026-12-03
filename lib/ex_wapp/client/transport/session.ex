@@ -99,7 +99,12 @@ defmodule ExWapp.Client.Transport.Session do
              :contact,
              :event,
              :reaction,
-             :history_request
+             :history_request,
+             :poll,
+             :poll_vote,
+             :edit,
+             :revoke,
+             :album
            ] do
     with {:ok, client, session} <- ensure_session(client) do
       session

@@ -58,6 +58,7 @@ defmodule ExWapp.Config.Validator do
 
   defp validate_send(cfg) do
     run_validations([
+      fn -> ensure_positive_integer(cfg, [:send, :max_concurrency]) end,
       fn -> ensure_non_neg_integer(cfg, [:send, :max_outgoing_retry_attempts]) end,
       fn -> ensure_positive_integer(cfg, [:send, :confirm_timeout_ms]) end,
       fn -> ensure_non_neg_integer(cfg, [:send, :max_silent_drop_fallback_attempts]) end,

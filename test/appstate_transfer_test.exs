@@ -567,4 +567,25 @@ defmodule ExWapp.AppStateTransferTest do
     mac = :crypto.mac(:hmac, :sha256, mac_key, iv <> encrypted) |> binary_part(0, 10)
     encrypted <> mac
   end
+
+  test "a successful mutation stays committed when the post-write refresh is unavailable", ctx do
+    ack = %Node{
+      tag: "iq",
+      content: [%Node{tag: "sync", content: [%Node{tag: "collection", attrs: %{}}]}]
+    }
+
+    session = peer([{:ok, response([])}, {:ok, ack}, {:error, :disconnected}])
+
+    assert {:ok, %{version: 1}, _} =
+             Engine.send_mutation(session, Engine.build_pin(@jid, true), ctx.store)
+
+    assert {:ok, %Chat{pinned: true}} = Chat.get(ctx.store, @jid)
+    rejected = put_in(ack.content, [%Node{tag: "collection", attrs: %{"type" => "error"}}])
+    session = peer([{:ok, response([])}, {:ok, rejected}])
+
+    assert {:error, {:app_state_update_failed, {:server_error, :unknown}}} =
+             Engine.send_mutation(session, Engine.build_pin(@jid, false), ctx.store)
+
+    assert {:ok, %Chat{pinned: true}} = Chat.get(ctx.store, @jid)
+  end
 end

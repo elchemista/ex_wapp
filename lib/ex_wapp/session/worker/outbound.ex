@@ -420,7 +420,7 @@ defmodule ExWapp.Session.Worker.Outbound do
       text: context.text,
       status: :pending,
       participant: nil,
-      raw: Keyword.get(context.opts, :outgoing_raw)
+      raw: group_message_raw(context)
     }
 
     Chat.add_message(context.store, context.group_jid, pending_message)
@@ -459,6 +459,21 @@ defmodule ExWapp.Session.Worker.Outbound do
 
         Chat.update_message_status(context.store, context.group_jid, context.message_id, :failed)
         error
+    end
+  end
+
+  defp group_message_raw(context) do
+    case context.opts[:outgoing_raw] do
+      %{content_type: :poll} = raw ->
+        creator =
+          if context.addressing_mode == "lid",
+            do: Account.local_account_sender_key_jid(context.store),
+            else: Account.local_account_base_jid(context.store)
+
+        Map.put(raw, :poll_creator, creator)
+
+      other ->
+        other
     end
   end
 

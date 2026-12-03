@@ -128,3 +128,29 @@ integrate their existing infrastructure.
 **Cost:** custom adapters own their durability, ordering, and operational
 quality. Passing behaviour tests is necessary but does not replace database and
 failure-mode testing in the host application.
+
+## Send concurrency and Signal record ownership
+
+A session owns the socket, IQ routes and admission decisions. Its task supervisor
+runs independent outbound work. Set `max_concurrency: 8` on a session or client,
+or set `runtime: [send: [max_concurrency: 8]]`. The default is 32 supervised
+tasks per session. A setting of 1 serializes these tasks, including shared media
+and recovery work. Incoming IQ replies continue through the session mailbox.
+The media admission limit of four and the history limit of two also apply.
+
+Amarula serializes the whole send pipeline for one recipient in a
+ConversationSender. Its SessionCustodian serializes inbound and outbound mutations
+of the same Signal record, uses write-through persistence, and keeps network IQs
+outside the record mutation. ExWapp already has independently supervised sends,
+PN/LID alias-aware record locks and a separate IQ router.
+[ConversationSender](https://github.com/tubedude/amarula/blob/4f82d8c9d132e2c4363ae013ca5fb52f4a5a9f4f/lib/amarula/protocol/messages/conversation_sender.ex)
+and [SessionCustodian](https://github.com/tubedude/amarula/blob/4f82d8c9d132e2c4363ae013ca5fb52f4a5a9f4f/lib/amarula/protocol/signal/session_custodian.ex).
+
+Keep record mutations under the existing lock. Its coordinator retains at most
+64 waiting acquisitions per key and 1,024 overall. Additional callers back off
+outside the coordinator. For applications requiring ordered sends within a chat,
+the proposed next step is a bounded FIFO in SendCoordinator keyed by canonical
+chat identity. Release the next entry on worker completion, failure or disconnect.
+Measure queue wait and throughput for one hot chat alongside unrelated chats,
+and verify PN/LID aliases, retry correlation and caller deadlines before making
+ordering an option. Parallel sends currently do not promise per-chat FIFO.

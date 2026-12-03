@@ -94,4 +94,24 @@ defmodule ExWapp.Message.Handler.Inbound.PublisherTest do
     assert [%{id: "message-from-linked-device"}] = Chat.messages(store, "70000001111@lid")
     assert [%Chat{jid: "70000001111@lid"}] = Chat.list(store)
   end
+
+  test "normalizes legacy identifiers and absent timestamps without a persistence target" do
+    envelope = %{
+      id: 42,
+      from: "1555@s.whatsapp.net",
+      from_me: false,
+      timestamp: nil,
+      participant: nil,
+      type: "text",
+      attrs: %{}
+    }
+
+    data = %{content: %{type: :text}, text: "hello"}
+
+    for {id, expected} <- [{42, "42"}, {nil, ""}] do
+      assert {:published, message} = Publisher.publish(data, %{envelope | id: id}, nil, %{})
+      assert message.id == expected
+      assert_in_delta message.timestamp, System.system_time(:second), 1
+    end
+  end
 end

@@ -345,7 +345,8 @@ defmodule ExWapp.Client.API do
   end
 
   @spec send_client_message(Message.t(), Client.t(), atom()) :: message_result()
-  defp send_client_message(%Message{} = message, %Client{} = client, operation) do
+  @doc false
+  def send_client_message(%Message{} = message, %Client{} = client, operation) do
     message = ensure_message_id(message, client)
 
     client.transport.send_message(client, message)

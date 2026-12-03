@@ -31,4 +31,12 @@ defmodule ExWapp.Media.Ref do
           mimetype: binary() | nil,
           metadata: map()
         }
+
+  @doc false
+  @spec encrypted_hash(t()) :: binary() | nil
+  def encrypted_hash(%__MODULE__{file_sha256: hash, file_enc_sha256: hash})
+      when is_binary(hash) and byte_size(hash) == 32,
+      do: nil
+
+  def encrypted_hash(%__MODULE__{file_enc_sha256: hash}), do: hash
 end

@@ -33,4 +33,20 @@ defmodule ExWapp.PrivacyTokenTest do
              %{token: <<2>>, timestamp: "10"}
            )
   end
+
+  test "fresh tokens replace corrupt or older aliases and keep newer records" do
+    alias ExWapp.PrivacyToken
+    current = %{token: "current", timestamp: "30"}
+    newer = %{token: "newer", timestamp: 31}
+    aliases = %{"a" => nil, "b" => %{timestamp: :invalid}, "c" => newer}
+
+    assert PrivacyToken.put_newer(aliases, ["a", "b", "c"], current) == %{
+             "a" => current,
+             "b" => current,
+             "c" => newer
+           }
+
+    refute PrivacyToken.newer_or_equal?(%{timestamp: -1}, newer)
+    refute PrivacyToken.valid?(%{token: "old", timestamp: nil})
+  end
 end

@@ -1,7 +1,7 @@
 defmodule ExWapp.MixProject do
   use Mix.Project
 
-  @version "0.1.7"
+  @version "0.1.8"
   @author "Yuriy Zhar"
   @source_url "https://github.com/elchemista/ex_wapp"
   @author_url "https://github.com/elchemista"
@@ -46,7 +46,7 @@ defmodule ExWapp.MixProject do
       {:websockex, "~> 0.5.1"},
       {:credo, "~> 1.7.19", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4.9", only: [:dev, :test], runtime: false},
-      {:ex_doc, "~> 0.40.4", only: :dev, runtime: false}
+      {:ex_doc, "~> 0.40.5", only: :dev, runtime: false}
     ]
   end
 
@@ -130,7 +130,7 @@ defmodule ExWapp.MixProject do
   defp test_coverage do
     [
       ignore_modules: [~r/^W[A-Z]/],
-      summary: [threshold: 90]
+      summary: [threshold: 94]
     ]
   end
 end

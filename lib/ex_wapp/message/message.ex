@@ -21,6 +21,11 @@ defmodule ExWapp.Message do
           | :video
           | :sticker
           | :reaction
+          | :poll
+          | :poll_vote
+          | :edit
+          | :revoke
+          | :album
           | :history_request
           | :image
           | :audio

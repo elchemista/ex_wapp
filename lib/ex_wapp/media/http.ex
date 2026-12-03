@@ -44,6 +44,7 @@ defmodule ExWapp.Media.HTTP do
   @spec download(map(), Media.Ref.t(), keyword()) :: {:ok, binary()} | {:error, term()}
   def download(state, %Media.Ref{} = ref, opts \\ []) do
     opts = request_options(opts)
+    ref = %{ref | file_enc_sha256: Media.Ref.encrypted_hash(ref)}
 
     with :ok <- validate_download_ref(ref, opts),
          {:ok, body} <- fetch_encrypted_body(state, ref, opts),

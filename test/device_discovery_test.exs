@@ -115,4 +115,20 @@ defmodule ExWapp.Session.Outbound.DeviceDiscoveryTest do
 
     assert resolution.own_devices == ["70000002222:9@lid"]
   end
+
+  test "missing stores and invalid updates leave cached devices untouched" do
+    alias ExWapp.Session.DeviceCache
+    store = ExWapp.Store.Memory.new()
+    cache = %{"123@lid" => %{devices: %{"123:2@lid" => System.system_time(:millisecond)}}}
+    :ok = ExWapp.Store.put(store, :device_cache, cache)
+
+    for target <- [nil, store] do
+      assert :ok = DeviceCache.persist_usync_map(target, nil)
+      assert :ok = DeviceCache.evict_devices(target, nil)
+      assert :ok = DeviceCache.invalidate_bases(target, nil)
+    end
+
+    assert [] == DeviceCache.resolve_recent_devices(nil, "123@lid", %{})
+    assert ExWapp.Store.get(store, :device_cache) == cache
+  end
 end

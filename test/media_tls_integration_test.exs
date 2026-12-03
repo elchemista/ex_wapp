@@ -197,6 +197,37 @@ defmodule ExWapp.MediaTLSIntegrationTest do
              )
   end
 
+  test "identical media hashes require plaintext opt-in and authenticate the downloaded bytes",
+       ctx do
+    hash = :crypto.hash(:sha256, "thumbnail")
+
+    ref = %Media.Ref{
+      type: :image,
+      direct_path: "/thumbnail",
+      file_sha256: hash,
+      file_enc_sha256: hash,
+      media_key: <<0::256>>
+    }
+
+    assert {:error, :invalid_encrypted_media_hash} = Media.HTTP.download(%{}, ref)
+
+    host = serve(ctx, 200, "thumbnail")
+
+    assert {:ok, "thumbnail"} =
+             Media.HTTP.download(%{}, ref,
+               allow_plaintext: true,
+               media_conn: %{hosts: [%{hostname: host}]}
+             )
+
+    assert_receive {:tls_request, :GET, path, _, _}
+    assert URI.decode_query(URI.parse(path).query)["hash"] == ""
+
+    assert {:error, :invalid_media_sha256} = Media.Crypto.decrypt_download("tampered", ref)
+
+    assert {:error, :media_length_mismatch} =
+             Media.Crypto.decrypt_download("thumbnail", %{ref | file_length: 1})
+  end
+
   test "the actual response size is bounded when the declared media length is absent", ctx do
     {:ok, upload, body} = Media.Crypto.encrypt_upload(:binary.copy("x", 128), :image)
     host = serve(ctx, 200, body)
@@ -471,7 +502,45 @@ defmodule ExWapp.MediaTLSIntegrationTest do
            ) == state
   end
 
+  test "bounded HTTPS reader accepts interim, chunked and close-delimited responses", ctx do
+    for {response, expected} <- [
+          {"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2;name=value\r\nab\r\n1\r\nc\r\n0\r\n\r\n",
+           "abc"},
+          {"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nabc", "abc"},
+          {"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n", ""}
+        ] do
+      assert bounded_get(ctx, response, 3) == {:ok, 200, expected}
+    end
+  end
+
+  test "bounded HTTPS reader reports framing and size errors", ctx do
+    for {headers, body, reason} <- [
+          {"Transfer-Encoding: chunked", "x\r\n", :invalid_chunk},
+          {"Transfer-Encoding: chunked", "1\r\naXX", :invalid_chunk},
+          {"Transfer-Encoding: chunked", "5\r\n", :media_too_large},
+          {"Content-Encoding: gzip", "", :unsupported_content_encoding},
+          {"Content-Length: unknown", "", :invalid_content_length},
+          {"Connection: close", "12345", :media_too_large}
+        ] do
+      response = "HTTP/1.1 200 OK\r\n#{headers}\r\n\r\n#{body}"
+      assert bounded_get(ctx, response, 4) == {:error, reason}
+    end
+  end
+
+  defp bounded_get(ctx, response, limit) do
+    url = "https://#{serve_response(ctx, response)}/fixture"
+    deadline = System.monotonic_time(:millisecond) + 5_000
+    Media.BoundedHTTP.request(:get, url, [], "", limit, deadline)
+  end
+
   defp serve(ctx, status, response) do
+    serve_response(ctx, [
+      "HTTP/1.1 #{status} Response\r\nContent-Length: #{byte_size(response)}\r\nConnection: close\r\n\r\n",
+      response
+    ])
+  end
+
+  defp serve_response(ctx, wire_response) do
     {:ok, listener} =
       :ssl.listen(0, [
         :binary,
@@ -497,12 +566,7 @@ defmodule ExWapp.MediaTLSIntegrationTest do
         body = if size == 0, do: "", else: elem(:ssl.recv(socket, size, 5000), 1)
         send(owner, {:tls_request, method, path, headers, body})
 
-        :ok =
-          :ssl.send(socket, [
-            "HTTP/1.1 #{status} Response\r\nContent-Length: #{byte_size(response)}\r\nConnection: close\r\n\r\n",
-            response
-          ])
-
+        :ok = :ssl.send(socket, wire_response)
         :ssl.close(socket)
       end)
 
@@ -522,5 +586,28 @@ defmodule ExWapp.MediaTLSIntegrationTest do
       {:ok, :http_eoh} ->
         acc
     end
+  end
+
+  test "encrypted media accepts an omitted plaintext hash and rejects invalid metadata before downloading",
+       ctx do
+    {:ok, upload, body} = Media.Crypto.encrypt_upload("payload", :image)
+    host = serve(ctx, 200, body)
+    ref = %{Media.ref_from_upload(upload) | url: "https://#{host}/media", file_sha256: nil}
+    opts = [allowed_media_origins: ["https://#{host}"]]
+
+    assert {:error, :unsupported_media_type} =
+             Media.HTTP.download(%{}, %{ref | type: :unknown}, opts)
+
+    assert {:error, :invalid_media_length} =
+             Media.HTTP.download(%{}, %{ref | file_length: -1}, opts)
+
+    assert {:error, :untrusted_media_url} =
+             Media.HTTP.download(
+               %{},
+               %{ref | url: "https://whatsapp.net.example.test/media", direct_path: nil},
+               opts
+             )
+
+    assert {:ok, "payload"} = Media.HTTP.download(%{}, ref, opts)
   end
 end

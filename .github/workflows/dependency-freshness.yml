@@ -1,0 +1,34 @@
+name: Dependency freshness
+on:
+  schedule:
+    - cron: "37 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {otp: "28.x", elixir: "1.19.x"}
+          - {otp: "29.x", elixir: "1.20.x"}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@v1.24.1
+        with:
+          otp-version: ${{ matrix.otp }}
+          elixir-version: ${{ matrix.elixir }}
+      - name: Resolve the latest versions allowed by mix.exs
+        run: mix deps.update --all
+      - name: Show candidate lockfile
+        run: git diff -- mix.lock
+      - run: mix compile --warnings-as-errors
+        env:
+          MIX_ENV: test
+      - run: mix test
+      - run: mix docs --warnings-as-errors

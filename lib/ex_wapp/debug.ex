@@ -27,7 +27,7 @@ defmodule ExWapp.Debug do
   alias WAWebProtobufsWa6.HandshakeMessage
   alias WAWebProtobufsWa6.HandshakeMessage.ClientHello
 
-  def test_full_handshake do
+  def test_full_handshake(url \\ @url) do
     Logger.info("=== Full Handshake Test ===")
 
     # Generate key pairs
@@ -51,10 +51,10 @@ defmodule ExWapp.Debug do
 
     headers = [{"Origin", @origin}]
 
-    websockex_opts = Keyword.put(TLS.websockex_options(@url), :extra_headers, headers)
+    websockex_opts = Keyword.put(TLS.websockex_options(url), :extra_headers, headers)
 
     case WebSockex.start_link(
-           @url,
+           url,
            __MODULE__.FullClient,
            %{
              parent: self(),
@@ -371,9 +371,9 @@ defmodule ExWapp.Debug do
     end
   end
 
-  def test_handshake do
+  def test_handshake(url \\ @url) do
     Logger.info("=== ExWapp Debug Handshake Test ===")
-    Logger.info("URL: #{@url}")
+    Logger.info("URL: #{url}")
     Logger.info("Origin: #{@origin}")
     Logger.info("WA header bytes: #{byte_size(@wa_header)}")
 
@@ -400,9 +400,9 @@ defmodule ExWapp.Debug do
     headers = [{"Origin", @origin}]
     Logger.info("HTTP request headers: count=#{length(headers)}")
 
-    websockex_opts = Keyword.put(TLS.websockex_options(@url), :extra_headers, headers)
+    websockex_opts = Keyword.put(TLS.websockex_options(url), :extra_headers, headers)
 
-    case WebSockex.start_link(@url, __MODULE__.DebugClient, %{parent: self()}, websockex_opts) do
+    case WebSockex.start_link(url, __MODULE__.DebugClient, %{parent: self()}, websockex_opts) do
       {:ok, pid} ->
         Logger.info("WebSocket connected, sending frame...")
 

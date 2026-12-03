@@ -102,6 +102,21 @@ defmodule ExWapp.PlaceholderResendTest do
            end)
   end
 
+  test "view-once and sender-drop placeholders receive a receipt without requesting a resend" do
+    for type <- ["view_once", "sender_drop"] do
+      node = %Node{
+        tag: "message",
+        attrs: %{"from" => "123@lid", "id" => "missing", "type" => "text"},
+        content: [%Node{tag: "unavailable", attrs: %{"type" => type}}]
+      }
+
+      state = %{stats: %{messages_received: 0}, retry_counters: %{}}
+      assert {:ok, _state, actions} = MessageHandler.handle_node(node, self(), state)
+      assert Enum.any?(actions, &match?({:send_receipt, _, "missing", _, _, _}, &1))
+      refute Enum.any?(actions, &match?({:request_placeholder_resend, _, _, _, _}, &1))
+    end
+  end
+
   test "undecryptable self-fanout messages request a resend even though the decoder hands JID structs" do
     from = JID.with_device(JID.new("15550001111", "s.whatsapp.net"), 7)
 

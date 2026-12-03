@@ -244,4 +244,27 @@ defmodule ExWapp.Session.Worker.RetryTest do
       overrides
     )
   end
+
+  test "missing messages and unavailable retry workers do not consume retry attempts" do
+    jid = "1555@s.whatsapp.net"
+    state = %{store: nil, retry_counters: %{}}
+
+    options = [
+      max_attempts: 2,
+      normalize_jid: &JIDUtils.normalize_for_signal/1,
+      start_worker: fn _, _, _ -> {:error, :busy} end,
+      register_worker: &register_worker/4,
+      send_fun: fn _, _ -> flunk("unexpected send") end
+    ]
+
+    assert ^state = Retry.maybe_retry_outgoing_message(state, jid, "missing", options)
+
+    assert ^state =
+             Retry.maybe_retry_outgoing_message(
+               state,
+               jid,
+               "known",
+               Keyword.put(options, :outgoing_payloads, %{"known" => %{jid: jid, text: "hello"}})
+             )
+  end
 end

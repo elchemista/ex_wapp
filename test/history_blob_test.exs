@@ -92,4 +92,39 @@ defmodule ExWapp.HistoryBlobTest do
 
     assert_receive {:ex_wapp_session, :history_sync, :failed, {:task_supervisor_exit, _}, _}
   end
+
+  test "history downloads deduplicate active and queued hashes and enforce a bounded FIFO" do
+    alias ExWapp.Session.{HistorySync, SendCoordinator}
+    {blob, _bytes} = HistoryBlob.encrypted()
+    id = "history-queue-#{System.unique_integer([:positive])}"
+    :ok = ExWapp.subscribe(id)
+
+    operations = %{
+      1 => %{label: {:history_sync, %{blob_key: "active-1"}}},
+      2 => %{label: {:history_sync, %{blob_key: "active-2"}}}
+    }
+
+    state = %Worker{session_id: id, send_coordinator: %SendCoordinator{operations: operations}}
+
+    assert HistorySync.start(state, %{blob | file_enc_sha256: "active-1"}, "from", "duplicate") ==
+             state
+
+    queued =
+      Enum.reduce(1..16, state, fn i, acc ->
+        HistorySync.start(acc, %{blob | file_enc_sha256: <<i>>}, "from", i)
+      end)
+
+    assert Enum.map(queued.pending.history_blob_queue, &elem(&1, 2)) == Enum.to_list(1..16)
+
+    assert HistorySync.start(queued, %{blob | file_enc_sha256: <<1>>}, "from", "duplicate") ==
+             queued
+
+    assert HistorySync.start(queued, blob, "from", "overflow") == queued
+    assert_receive {:ex_wapp_session, :history_sync, :failed, :history_queue_full, _}
+    drained = HistorySync.drain(%{queued | send_coordinator: SendCoordinator.new()})
+    assert Enum.map(drained.pending.history_blob_queue, &elem(&1, 2)) == Enum.to_list(2..16)
+
+    assert_receive {:ex_wapp_session, :history_sync, :failed,
+                    {:missing_send_worker_supervisor, _}, _}
+  end
 end

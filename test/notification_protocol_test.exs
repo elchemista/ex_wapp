@@ -181,4 +181,24 @@ defmodule ExWapp.NotificationProtocolTest do
       content: content
     }
   end
+
+  test "inventory accepts numeric counts and ignores invalid or absent counts" do
+    for {children, expected} <- [
+          {[], []},
+          {[%Node{tag: "count", attrs: %{"value" => "unknown"}}], []},
+          {[%Node{tag: "count", attrs: %{}}], []},
+          {[%Node{tag: "count", attrs: %{"value" => 1}}], [{:refill_prekeys, 1}]}
+        ] do
+      node = notification("encrypt", "inventory", "s.whatsapp.net", children)
+
+      assert {:ok, _, [{:send_node, %Node{tag: "ack"}} | ^expected]} =
+               MessageHandler.handle_node(node, self(), %{})
+    end
+
+    state = %{store: Store.Memory.new()}
+    node = notification("link_code_companion_reg", "pair", "s.whatsapp.net", [])
+
+    assert {:ok, ^state, [{:send_node, %Node{tag: "ack"}}]} =
+             MessageHandler.handle_node(node, self(), state)
+  end
 end

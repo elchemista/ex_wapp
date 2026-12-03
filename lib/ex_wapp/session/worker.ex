@@ -93,7 +93,6 @@ defmodule ExWapp.Session.Worker do
   alias ExWapp.Store.{Ets, Memory, SessionClaim}
 
   alias ExWapp.Session.{
-    Account,
     AppStateSync,
     HistorySync,
     InboundRouter,
@@ -107,11 +106,11 @@ defmodule ExWapp.Session.Worker do
   alias ExWapp.Session.Outbound.{Command, Content}
 
   alias ExWapp.AppState.Engine
-  alias ExWapp.Session.Account
 
   alias ExWapp.Session.Worker.{
     Connection,
     Events,
+    MediaRetry,
     NodeHandler,
     OutboundConfirmation,
     Pending,
@@ -442,7 +441,9 @@ defmodule ExWapp.Session.Worker do
       )
 
     {:ok, inbound_router} = InboundRouter.start_link(session: self())
-    {:ok, send_worker_sup} = Task.Supervisor.start_link(max_children: 32)
+
+    {:ok, send_worker_sup} =
+      Task.Supervisor.start_link(max_children: SendCoordinator.max_concurrency(runtime_cfg))
 
     state = %__MODULE__{
       opts: options,
@@ -601,7 +602,12 @@ defmodule ExWapp.Session.Worker do
       task = fn -> safe_download_media(session_pid, context, ref, opts) end
 
       result =
-        with :ok <- ensure_worker_capacity(state, :media_download),
+        with :ok <-
+               SendCoordinator.ensure_capacity(
+                 state.send_coordinator,
+                 state.runtime_cfg,
+                 :media_download
+               ),
              do: SendRecovery.start_send_worker(state, "media_download", task)
 
       case result do
@@ -621,56 +627,8 @@ defmodule ExWapp.Session.Worker do
     {:reply, {:error, :invalid_media_reference}, state}
   end
 
-  def handle_call({:retry_media, message_id, opts}, from, %{status: status} = state)
-      when status in [:connected, :syncing] and is_binary(message_id) and is_list(opts) do
-    with false <- Map.has_key?(state.pending.pending_media_retries, message_id),
-         {chat_jid, message} <- Store.find_message_by_id(state.store, message_id),
-         %Media.Ref{media_key: media_key} = ref <- message_media_ref(message),
-         :ok <- validate_retry_media_key(media_key),
-         own_jid when is_binary(own_jid) and own_jid != "" <-
-           Account.local_account_base_jid(state.store) do
-      receipt =
-        Media.build_retry_receipt(
-          message_id,
-          own_jid,
-          chat_jid,
-          Map.get(message, :from_me, false) == true,
-          SendRecovery.normalize_retry_participant(Map.get(message, :participant)),
-          media_key
-        )
-
-      timeout_ms = retry_media_timeout(opts)
-      timer = Process.send_after(self(), {:media_retry_timeout, message_id}, timeout_ms)
-
-      pending = %{
-        from: from,
-        timer: timer,
-        media_key: media_key,
-        ref: ref,
-        message: message,
-        chat_jid: chat_jid
-      }
-
-      OutboundQueue.enqueue_node(state.outbound_queue, receipt)
-
-      {:noreply,
-       Pending.put(
-         state,
-         :pending_media_retries,
-         Map.put(state.pending.pending_media_retries, message_id, pending)
-       )}
-    else
-      true -> {:reply, {:error, :media_retry_already_pending}, state}
-      nil -> {:reply, {:error, :message_not_found}, state}
-      %Media.Ref{} -> {:reply, {:error, :invalid_media_key}, state}
-      {:error, reason} -> {:reply, {:error, reason}, state}
-      _ -> {:reply, {:error, :not_media}, state}
-    end
-  end
-
-  def handle_call({:retry_media, _message_id, _opts}, _from, state) do
-    {:reply, {:error, {:not_connected, state.status}}, state}
-  end
+  def handle_call({:retry_media, id, opts}, from, state),
+    do: MediaRetry.request(id, opts, from, state)
 
   def handle_call(:get_store, _from, state) do
     {:reply, state.store, state}
@@ -981,7 +939,9 @@ defmodule ExWapp.Session.Worker do
     Logger.warning("[SESSION] send worker supervisor exited: #{Log.reason(reason)}")
     state = Connection.fail_all_send_workers(state, {:send_worker_supervisor_exited, reason})
 
-    case Task.Supervisor.start_link(max_children: 32) do
+    case Task.Supervisor.start_link(
+           max_children: SendCoordinator.max_concurrency(state.runtime_cfg)
+         ) do
       {:ok, send_worker_sup} ->
         {:noreply, %{state | send_worker_sup: send_worker_sup}}
 
@@ -1330,16 +1290,8 @@ defmodule ExWapp.Session.Worker do
     {:noreply, state}
   end
 
-  def handle_info({:media_retry_timeout, message_id}, state) do
-    case Map.pop(state.pending.pending_media_retries, message_id) do
-      {nil, _pending} ->
-        {:noreply, state}
-
-      {%{from: from}, remaining} ->
-        GenServer.reply(from, {:error, :media_retry_timeout})
-        {:noreply, Pending.put(state, :pending_media_retries, remaining)}
-    end
-  end
+  def handle_info({:media_retry_timeout, id}, state),
+    do: MediaRetry.timeout(id, state)
 
   def handle_info({:retry_outgoing_message, jid, message_id}, state) do
     {:noreply, SendRecovery.maybe_retry_outgoing_message(state, jid, message_id, %{})}
@@ -1597,7 +1549,12 @@ defmodule ExWapp.Session.Worker do
   defp dispatch_outbound_message(state, message, from) do
     with {:ok, message} <- Command.prepare(message),
          :ok <- outbound_deadline(Keyword.get(message.opts, :send_deadline)),
-         :ok <- ensure_worker_capacity(state, message.type),
+         :ok <-
+           SendCoordinator.ensure_capacity(
+             state.send_coordinator,
+             state.runtime_cfg,
+             message.type
+           ),
          {:ok, state} <- SendHealth.ensure_send_enabled(state, message.to),
          :ok <- Connection.ensure_connected_for_send(state),
          {:ok, policy_state} <- enforce_message_policies(state, message) do
@@ -1713,23 +1670,6 @@ defmodule ExWapp.Session.Worker do
     do: Subscribers.remove_message_subscriber(state, ref)
 
   # Session state helpers
-
-  defp message_media_ref(%{media: %Media.Ref{} = ref}), do: ref
-
-  defp message_media_ref(%{content: %ExWapp.Message.Content{media: %Media.Ref{} = ref}}),
-    do: ref
-
-  defp message_media_ref(_message), do: nil
-
-  defp validate_retry_media_key(key) when is_binary(key) and byte_size(key) == 32, do: :ok
-  defp validate_retry_media_key(_key), do: {:error, :invalid_media_key}
-
-  defp retry_media_timeout(opts) do
-    case Keyword.get(opts, :timeout, 30_000) do
-      value when is_integer(value) and value > 0 -> value
-      _ -> 30_000
-    end
-  end
 
   defp flush_store(nil), do: :ok
 
@@ -1937,25 +1877,6 @@ defmodule ExWapp.Session.Worker do
   defp finish_delayed_admission({:reply, result, state}, from) do
     GenServer.reply(from, result)
     {:noreply, state}
-  end
-
-  defp ensure_worker_capacity(state, type) do
-    operations = Map.values(state.send_coordinator.operations)
-    media? = type in [:image, :video, :sticker, :audio, :document, :media_download]
-
-    media_count =
-      Enum.count(operations, fn op ->
-        case op.label do
-          {:send, type, _jid} -> type in [:image, :video, :sticker, :audio, :document]
-          "media_download" -> true
-          {:history_sync, _} -> true
-          _ -> false
-        end
-      end)
-
-    if length(operations) >= 32 or (media? and media_count >= 4),
-      do: {:error, :send_workers_busy},
-      else: :ok
   end
 
   defp enforce_message_policies(state, %Message{type: :history_request, to: jid}) do

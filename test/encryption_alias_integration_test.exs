@@ -154,4 +154,41 @@ defmodule ExWapp.EncryptionAliasIntegrationTest do
     assert Adapter.info().module == Adapter.impl_module()
     assert Adapter.get_impl() == :elixir
   end
+
+  test "a whisper with no matching session requests recovery while preserving unrelated peers",
+       ctx do
+    alias ExWapp.Message.Handler.Inbound.Decryptor
+    unrelated = "333@s.whatsapp.net"
+    sessions = SessionStore.put_session(SessionStore.new(), unrelated, %{label: :keep})
+    data = %{encrypted: true, enc_type: "msg", ciphertext: <<1, 2>>}
+    state = %{store: ctx.store, signal_sessions: sessions}
+    assert {:error, rejected, updated} = Decryptor.decrypt(data, state, @pn, nil, %{})
+
+    assert {:error,
+            {:decrypt_failed_for_payload, "msg", {:decrypt_failed_for_candidate, _, :no_session}}} =
+             rejected.decrypt_status
+
+    assert {:ok, %{label: :keep}} = SessionStore.get_session(updated.signal_sessions, unrelated)
+    assert rejected.signal_sessions_update == updated.signal_sessions
+
+    assert {:error, _, %{signal_sessions: nil}} =
+             Decryptor.decrypt(data, %{state | signal_sessions: nil}, @pn, nil, %{})
+  end
+
+  test "outbound encryption propagates missing local keys and directory errors", ctx do
+    alias ExWapp.Signal.Encryption
+    server = self()
+    task = Task.async(fn -> Encryption.encrypt_for_recipient(server, @pn, "hello") end)
+    assert_receive {:"$gen_call", from, :get_store}, 2_000
+    GenServer.reply(from, Store.Memory.new())
+    assert {:error, :no_identity_key} = Task.await(task)
+    task = Task.async(fn -> Encryption.encrypt_for_recipient(server, @pn, "hello") end)
+    assert_receive {:"$gen_call", from, :get_store}, 2_000
+    GenServer.reply(from, ctx.store)
+    assert_receive {:"$gen_call", from, :get_signal_sessions}, 2_000
+    GenServer.reply(from, nil)
+    assert_receive {:"$gen_call", from, {:send_iq, _, _}}, 2_000
+    GenServer.reply(from, {:error, :disconnected})
+    assert {:error, :disconnected} = Task.await(task)
+  end
 end

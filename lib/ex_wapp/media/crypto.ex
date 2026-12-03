@@ -57,18 +57,22 @@ defmodule ExWapp.Media.Crypto do
 
   @doc """
   Decrypts an encrypted media body, or accepts a server-declared unencrypted
-  body when no encrypted SHA-256 is present, and validates all available
-  integrity checks.
+  body when the encrypted SHA-256 is absent or matches the plaintext SHA-256.
+  Both paths verify the declared plaintext hash and length when present.
   """
   @spec decrypt_download(binary(), Media.Ref.t()) :: {:ok, binary()} | {:error, term()}
-  def decrypt_download(body, %Media.Ref{file_enc_sha256: nil} = ref) when is_binary(body) do
-    with :ok <- validate_plain_hash(body, ref.file_sha256),
-         :ok <- validate_file_length(body, ref.file_length) do
-      {:ok, body}
+  def decrypt_download(body, %Media.Ref{} = ref) when is_binary(body) do
+    if is_nil(Media.Ref.encrypted_hash(ref)) do
+      with :ok <- validate_plain_hash(body, ref.file_sha256),
+           :ok <- validate_file_length(body, ref.file_length) do
+        {:ok, body}
+      end
+    else
+      decrypt_encrypted_body(body, ref)
     end
   end
 
-  def decrypt_download(body, %Media.Ref{} = ref) when is_binary(body) do
+  defp decrypt_encrypted_body(body, ref) do
     with :ok <- validate_ref(ref),
          :ok <- validate_body_size(body),
          {:ok, ciphertext, mac} <- split_body(body),
@@ -86,17 +90,12 @@ defmodule ExWapp.Media.Crypto do
           :ok | {:error, :missing_media_key | :invalid_media_key | :unsupported_media_type}
   defp validate_ref(%Media.Ref{media_key: nil}), do: {:error, :missing_media_key}
 
-  defp validate_ref(%Media.Ref{media_key: key}) when not is_binary(key),
-    do: {:error, :invalid_media_key}
-
-  defp validate_ref(%Media.Ref{media_key: key}) when byte_size(key) != 32,
-    do: {:error, :invalid_media_key}
-
-  defp validate_ref(%Media.Ref{type: type})
+  defp validate_ref(%Media.Ref{media_key: <<_::256>>, type: type})
        when type in [:image, :video, :sticker, :audio, :document, :history],
        do: :ok
 
-  defp validate_ref(%Media.Ref{}), do: {:error, :unsupported_media_type}
+  defp validate_ref(%Media.Ref{media_key: <<_::256>>}), do: {:error, :unsupported_media_type}
+  defp validate_ref(%Media.Ref{}), do: {:error, :invalid_media_key}
 
   @doc """
   Returns the WhatsApp HKDF context string for a media type.

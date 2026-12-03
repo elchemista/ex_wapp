@@ -6,6 +6,7 @@ defmodule ExWapp.Session.HistorySync do
   alias ExWapp.{Log, Media, Store}
   alias ExWapp.Message.Handler.Inbound.Sync
   alias ExWapp.Proto.HistorySync, as: Proto
+  alias ExWapp.Session.SendCoordinator
   alias ExWapp.Session.Worker
   alias ExWapp.Session.Worker.{Events, Pending, SendRecovery, Subscribers}
 
@@ -29,7 +30,12 @@ defmodule ExWapp.Session.HistorySync do
       duplicate? ->
         state
 
-      length(active) < 2 and map_size(state.send_coordinator.operations) < 32 ->
+      length(active) < 2 and
+          SendCoordinator.ensure_capacity(
+            state.send_coordinator,
+            state.runtime_cfg,
+            :media_download
+          ) == :ok ->
         start_now(state, blob, from, id)
 
       length(state.pending.history_blob_queue) < 16 ->

@@ -356,4 +356,22 @@ defmodule ExWapp.LiveFlowTest do
             await(fun, attempts - 1)
           )
       )
+
+  test "reusing a session still syncing reports its state when the connection deadline expires",
+       ctx do
+    :sys.replace_state(ctx.session, &%{&1 | status: :syncing})
+
+    capture_io(fn ->
+      assert {:error, {:connect_timeout, :syncing}} =
+               Live.run_session(ctx.id,
+                 store_path: ctx.path,
+                 qr_path: ctx.qr,
+                 replace_existing: false,
+                 connect_timeout_ms: 10
+               )
+    end)
+
+    assert {:error, {:not_connected, :syncing}} =
+             Live.send_message(ctx.session, "1555@s.whatsapp.net", ["hello", " world"])
+  end
 end

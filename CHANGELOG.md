@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.1.8 — 2026-12-03
+
+### Added
+
+- Send polls and authenticated votes, edit and revoke your own messages, and
+  send image/video albums. Incoming events expose the poll, vote, edit target,
+  revocation target or album association.
+- Create and manage groups through `ExWapp.Groups`, including participant
+  roles, membership, descriptions, subjects and administrator permissions.
+- Test bots offline with `ExWapp.Testing`, including incoming events, captured
+  sends and an isolated in-memory chat history.
+- Set `max_concurrency` per session. The default remains 32 supervised tasks.
+- Exercise the latest permitted Hex dependency versions every week and audit
+  the locked dependencies for security advisories daily in GitHub Actions.
+
+### Changed
+
+- Verify the WhatsApp Web client version `2.3000.1054751086` against whatsmeow
+  `f9f3b1a`. Regenerating the protobufs reproduced all 798 checked-in modules.
+- Update ExDoc to 0.40.5 and the transitive telemetry dependency to 1.4.3.
+- Check the upstream client version and protocol changes weekly in GitHub Actions.
+- Raise the maintained-code coverage threshold to 94%.
+- Bound pending Signal lock acquisitions per key and across the coordinator.
+  Move media retry handling out of the session worker.
+
+### Fixed
+
+- Acknowledge `view_once` and `sender_drop` placeholders without requesting
+  the unavailable message from the primary device.
+- Decode text and media inside group mentions, spoilers and audio stickers
+  in live messages and imported history. Expose `content.spoiler?` so clients
+  can hide spoiler previews.
+- Accept matching encrypted and plaintext SHA-256 fields on unencrypted media
+  downloads when the caller enables `allow_plaintext`. Verify the downloaded
+  bytes against the declared hash and length.
+
 ## 0.1.7 — 2026-11-23
 
 ### Changed

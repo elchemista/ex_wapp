@@ -135,4 +135,92 @@ defmodule ExWapp.StoreIncrementalHistoryTest do
     Memory.stop(store)
     assert :ets.info(table) == :undefined
   end
+
+  @tag :tmp_dir
+  test "history replay distinguishes truncation, corrupt records and invalid headers", %{
+    tmp_dir: dir
+  } do
+    alias ExWapp.Store.{HistoryLog, Codec, MessageTable}
+    path = Path.join(dir, "replay")
+    table = MessageTable.new()
+    magic = "EXWAPPH1\n"
+    assert {:error, :enoent} = HistoryLog.load(path, table, false)
+    File.write!(path, "other")
+    assert {:error, :invalid_history_log} = HistoryLog.load(path, table)
+
+    for partial <- [<<5::32, 0::32>>, <<5::32, 0::32, 1, 2>>] do
+      File.write!(path, magic <> partial)
+      assert :ok = HistoryLog.load(path, table, false)
+      assert File.read!(path) == magic <> partial
+      assert :ok = HistoryLog.load(path, table)
+      assert File.read!(path) == magic
+    end
+
+    File.write!(path, magic <> <<134_217_729::32, 0::32>>)
+    assert {:error, :history_record_too_large} = HistoryLog.load(path, table)
+    {:ok, payload} = Codec.encode(%{changes: [{"chat", "id", %{id: "different"}}]})
+    File.write!(path, [magic, <<byte_size(payload)::32, :erlang.crc32(payload)::32>>, payload])
+    assert {:error, :corrupt_history_record} = HistoryLog.load(path, table)
+    assert MessageTable.list(table, "chat") == []
+  end
+
+  @tag :tmp_dir
+  test "failed appends retain the previous log and can be retried after correcting the message",
+       %{tmp_dir: dir} do
+    alias ExWapp.Store.{HistoryLog, MessageTable}
+    path = Path.join(dir, "writes")
+    table = MessageTable.new(%{}, track_changes: true)
+    assert {:ok, baseline} = HistoryLog.compact(path, table)
+    previous = File.read!(path)
+    :ok = MessageTable.upsert(table, "chat", [%{id: "bad", timestamp: 1, text: self()}])
+    assert {:error, {:unsupported_store_term, _}} = HistoryLog.flush(path, table, baseline)
+    assert File.read!(path) == previous
+    assert :ets.info(table.dirty_table, :size) == 1
+    assert {:error, :enoent} = HistoryLog.flush(Path.join(dir, "absent/writes"), table, baseline)
+    assert {:error, :enoent} = HistoryLog.compact(Path.join(dir, "absent/writes"), table)
+    assert Path.wildcard(path <> ".tmp.*") == []
+    :ok = MessageTable.upsert(table, "chat", [%{id: "bad", timestamp: 1, text: "corrected"}])
+    assert {:ok, ^baseline} = HistoryLog.flush(path, table, baseline)
+    replayed = MessageTable.new()
+    assert :ok = HistoryLog.load(path, replayed)
+    assert %{text: "corrected"} = MessageTable.find(replayed, "chat", "bad")
+  end
+
+  @tag :tmp_dir
+  test "snapshot backup preserves the first contents across retries and conflicts", %{
+    tmp_dir: dir
+  } do
+    alias ExWapp.Store.FileSync
+    path = Path.join(dir, "account")
+    assert :ok = FileSync.preserve_snapshot(path)
+    File.write!(path, "first")
+    assert :ok = FileSync.preserve_snapshot(path)
+    assert :ok = FileSync.preserve_snapshot(path)
+    File.write!(path, "next")
+    assert {:error, :snapshot_backup_conflict} = FileSync.preserve_snapshot(path)
+    assert File.read!(path <> ".pre-history") == "first"
+    assert Path.wildcard(path <> ".pre-history.*.tmp") == []
+    assert {:error, :enoent} = FileSync.directory(Path.join(dir, "missing/account"))
+    assert {:error, :eisdir} = FileSync.preserve_snapshot(dir)
+  end
+
+  @tag :tmp_dir
+  test "a path lock stops orphaned flushes before it releases the store", %{tmp_dir: dir} do
+    alias ExWapp.Store.PathLock
+    path = Path.join(dir, "account")
+    {:ok, lock} = PathLock.start(path)
+    owner = spawn(fn -> Process.sleep(:infinity) end)
+    flush = spawn(fn -> Process.sleep(:infinity) end)
+    lock_ref = Process.monitor(lock)
+    flush_ref = Process.monitor(flush)
+    :ok = PathLock.attach(lock, owner)
+    :ok = PathLock.watch_flush(lock, flush)
+    Process.exit(owner, :kill)
+    assert_receive {:DOWN, ^flush_ref, :process, ^flush, :killed}
+    assert_receive {:DOWN, ^lock_ref, :process, ^lock, :normal}
+    assert :ok = PathLock.release(lock)
+    assert :ok = PathLock.release(nil)
+    File.ln_s!(path, path)
+    assert_raise ArgumentError, ~r/symlink cycle/, fn -> PathLock.canonical(path) end
+  end
 end

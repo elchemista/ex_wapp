@@ -15,7 +15,12 @@ defmodule ExWapp.Session.Outbound.Command do
     :contact,
     :event,
     :reaction,
-    :history_request
+    :history_request,
+    :poll,
+    :poll_vote,
+    :edit,
+    :revoke,
+    :album
   ]
 
   @spec prepare(Message.t()) :: {:ok, Message.t()} | {:error, term()}

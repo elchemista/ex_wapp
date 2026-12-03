@@ -729,19 +729,20 @@ defmodule ExWapp.OutboundSessionRefreshTest do
     }
   end
 
-  defp start_connected_session(store, conn, signal_sessions) do
+  defp start_connected_session(store, conn, signal_sessions, opts \\ []) do
     session =
       start_supervised!(
         {Session,
          [
            store: store,
            transport: FakeTransport,
+           max_concurrency: Keyword.get(opts, :max_concurrency, 32),
            runtime: %{
              throttle: %{enabled: false},
              iq: %{
                default_timeout_ms: 500,
                prekey_timeout_ms: 500,
-               usync_timeout_ms: 500
+               usync_timeout_ms: Keyword.get(opts, :iq_timeout, 500)
              }
            }
          ]}
@@ -1144,5 +1145,108 @@ defmodule ExWapp.OutboundSessionRefreshTest do
         Account.prekey_to_node(prekey.id, prekey.public)
       ]
     }
+  end
+
+  test "two in-flight sends share a session while a third receives immediate backpressure" do
+    %{store: store} = build_local_store("19995550101:5@s.whatsapp.net")
+
+    session =
+      start_connected_session(store, self(), SessionStore.new(),
+        max_concurrency: 2,
+        iq_timeout: 15_000
+      )
+
+    first = Task.async(fn -> Session.send_text(session, "100@s.whatsapp.net", "first") end)
+    assert_receive {:transport_send, ^session, %Binary.Node{tag: "iq"}}, 3_000
+    second = Task.async(fn -> Session.send_text(session, "200@s.whatsapp.net", "second") end)
+    assert_receive {:transport_send, ^session, %Binary.Node{tag: "iq"}}, 3_000
+
+    assert {:error, :send_workers_busy} =
+             Session.send_text(session, "300@s.whatsapp.net", "third")
+
+    assert ^store = GenServer.call(session, :get_store)
+    operations = :sys.get_state(session).send_coordinator.operations
+    assert map_size(operations) == 2
+    Enum.each(Map.keys(operations), &Process.exit(&1, :kill))
+    assert {:error, {:send_worker_exited, :killed}} = Task.await(first)
+    assert {:error, {:send_worker_exited, :killed}} = Task.await(second)
+    assert :sys.get_state(session).send_coordinator.operations == %{}
+  end
+
+  test "interactive operations use the supervised encrypted session transport" do
+    peer = "19995550303@s.whatsapp.net"
+    %{store: store} = build_local_store("19995550101:5@s.whatsapp.net")
+    remote = build_remote_device(peer)
+
+    conn =
+      start_fake_conn(self(), %{
+        device_map: %{peer => [peer]},
+        prekey_bundles: %{peer => remote.bundle},
+        route_via_session: true
+      })
+
+    session = start_connected_session(store, conn, SessionStore.new())
+
+    assert {:ok, "P"} = ExWapp.send_poll(session, peer, "When?", ["Mon", "Tue"], id: "P")
+    assert_receive {:message_send, %Binary.Node{attrs: %{"type" => "poll", "id" => "P"}} = node}
+    assert %Binary.Node{attrs: %{"polltype" => "creation"}} = List.last(node.content)
+    [%Binary.Node{content: [enc]}] = encrypted_participant_nodes(node)
+
+    proto =
+      peer
+      |> decrypt_participant_payload(enc, %{peer => remote})
+      |> WAWebProtobufsE2E.Message.decode!()
+
+    assert proto.pollCreationMessage.name == "When?"
+    assert Enum.map(proto.pollCreationMessage.options, & &1.optionName) == ["Mon", "Tue"]
+
+    assert ExWapp.Chat.find_message(store, peer, "P").raw.details.secret ==
+             proto.messageContextInfo.messageSecret
+
+    assert {:ok, "V"} = ExWapp.send_poll_vote(session, peer, "P", ["Tue"], id: "V")
+    assert_receive {:message_send, %Binary.Node{attrs: %{"type" => "poll", "id" => "V"}} = vote}
+    assert %Binary.Node{attrs: %{"polltype" => "vote"}} = List.last(vote.content)
+    assert {:ok, "E"} = ExWapp.edit_message(session, peer, "original", "edit", id: "E")
+    assert_receive {:message_send, %Binary.Node{attrs: %{"id" => "E", "edit" => "1"}}}
+    assert {:ok, "R"} = ExWapp.revoke_message(session, peer, "original", id: "R")
+    assert_receive {:message_send, %Binary.Node{attrs: %{"id" => "R", "edit" => "7"}}}
+  end
+
+  test "recovery resends cached text and protobufs with their original IDs over the session transport" do
+    local = "15550000111:3@s.whatsapp.net"
+    peer = "15550000222@s.whatsapp.net"
+    %{store: store} = build_local_store(local)
+
+    conn =
+      start_fake_conn(self(), %{
+        device_map: %{peer => [peer]},
+        prekey_bundles: %{peer => build_remote_bundle(peer)},
+        route_via_session: true
+      })
+
+    session = start_connected_session(store, conn, SessionStore.new())
+
+    cached = %{
+      "retry-text" => %{jid: peer, text: "hello"},
+      "retry-proto" => %{jid: peer, proto: ExWapp.Messages.build_text_proto("again"), opts: []}
+    }
+
+    :sys.replace_state(session, fn state ->
+      state
+      |> Map.put(:outgoing_retry_payloads, cached)
+      |> put_in([Access.key!(:runtime_cfg), :send, :retry_backoff_ms], [1])
+    end)
+
+    send(session, {:retry_outgoing_message, peer, "retry-text"})
+
+    assert_receive {:message_send, %Binary.Node{attrs: %{"id" => "retry-text", "to" => ^peer}}},
+                   2_000
+
+    send(session, {:retry_outgoing_message, peer, "retry-proto", %{recipient: peer}})
+
+    assert_receive {:message_send, %Binary.Node{attrs: %{"id" => "retry-proto", "to" => ^peer}}},
+                   2_000
+
+    assert ExWapp.Chat.messages(store, peer) == []
   end
 end

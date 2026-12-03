@@ -101,4 +101,55 @@ defmodule ExWapp.Session.Outbound.ContentTest do
       file_length: 123
     }
   end
+
+  test "malformed command bodies are rejected before preparation or transport" do
+    for type <- [:event, :location, :contact, :history_request] do
+      message = %Message{to: "1555@s.whatsapp.net", type: type, body: nil}
+      assert {:error, {:invalid_content, ^type}} = Content.validate(message)
+      assert {:error, {:invalid_content, ^type}} = Content.prepare(self(), %{}, message)
+    end
+
+    assert {:error, {:invalid_content, :unknown}} = Content.send(self(), %{}, :unknown)
+    assert {:error, {:invalid_content, :unknown}} = Content.prepare(self(), %{}, :unknown)
+  end
+
+  test "default constructors retain the destination and select the corresponding wire message" do
+    alias ExWapp.Messages
+    jid = "1555@s.whatsapp.net"
+
+    for {type, make} <- [
+          image: &Message.image/2,
+          video: &Message.video/2,
+          sticker: &Message.sticker/2,
+          document: &Message.document/2
+        ] do
+      source = upload(type)
+
+      assert %Message{type: ^type, to: ^jid, body: ^source, opts: [], metadata: %{}} =
+               make.(jid, source)
+    end
+
+    assert Message.read_receipt(jid, ["m1"]).body == ["m1"]
+    assert Message.location(jid, 1, 2).body == %{latitude: 1, longitude: 2}
+    assert Message.event(jid, "Meeting", 10).body == %{name: "Meeting", start_time: 10}
+
+    for {type, make, field} <- [
+          {:video, &Messages.build_video_proto/1, :videoMessage},
+          {:sticker, &Messages.build_sticker_proto/1, :stickerMessage},
+          {:audio, &Messages.build_audio_proto/1, :audioMessage}
+        ] do
+      source = upload(type)
+      proto = make.(source)
+      assert Map.fetch!(proto, field).directPath == source.direct_path
+      assert Map.fetch!(proto, field).fileLength == source.file_length
+    end
+
+    assert Messages.build_location_proto(1, 2).locationMessage.degreesLongitude == 2
+    anchor = %{id: "m1", from_me: false, timestamp: 123}
+
+    request =
+      Messages.build_history_request_proto(jid, anchor).protocolMessage.peerDataOperationRequestMessage.historySyncOnDemandRequest
+
+    assert {request.chatJID, request.oldestMsgID, request.onDemandMsgCount} == {jid, "m1", 50}
+  end
 end

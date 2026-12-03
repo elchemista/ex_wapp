@@ -64,9 +64,90 @@ defmodule ExWapp.RawWebSocketIntegrationTest do
     client = ExWapp.new(store: Store.Memory)
     client = %{client | metadata: %{websocket: [url: "ws://127.0.0.1:#{port}/ws"]}}
     assert {:error, _} = ExWapp.Client.Transport.RawWebSocket.connect(client)
+    assert {:error, _} = ExWapp.Debug.test_full_handshake(client.metadata.websocket[:url])
+    assert {:error, _} = ExWapp.Debug.test_handshake(client.metadata.websocket[:url])
+  end
+
+  test "full diagnostic authenticates its client finish and reads the encrypted response" do
+    {url, _server} =
+      serve_socket(fn socket, owner ->
+        {:ok, 2, request} = receive_frame(socket)
+        {hello, peer} = Peer.hello(Peer.new(), Peer.unframe(request))
+        send_frame(socket, Frame.encode(hello))
+        {:ok, 2, finish} = receive_frame(socket)
+        {keys, payload} = Peer.finish(peer, Peer.unframe(finish))
+        send(owner, {:registration, payload.devicePairingData})
+        send_frame(socket, Frame.encode(Peer.encrypt(keys.write, 0, "registered")))
+        receive_frame(socket)
+      end)
+
+    assert {:ok, "registered"} = ExWapp.Debug.test_full_handshake(url)
+    assert_received {:registration, %{eIdent: <<_::256>>}}
+  end
+
+  for {name, reply, expected} <- [
+        {:hello, <<0, 0, 4, 26, 2, 10, 0>>, :hello},
+        {:short, <<0>>, :too_short},
+        {:truncated, <<0, 0, 4, 18>>, :truncated},
+        {:empty, <<0, 0, 0>>, :no_server_hello},
+        {:malformed, <<0, 0, 1, 255>>, :invalid_proto}
+      ] do
+    @reply reply
+    @expected expected
+    test "simple diagnostic classifies a #{name} response from a local server" do
+      {url, _server} =
+        serve_socket(fn socket, owner ->
+          {:ok, 2, request} = receive_frame(socket)
+          hello = WAWebProtobufsWa6.HandshakeMessage.decode!(Peer.unframe(request))
+          send(owner, {:client_hello, hello.clientHello.ephemeral})
+          send_frame(socket, @reply)
+          :gen_tcp.send(socket, <<136, 0>>)
+        end)
+
+      result = ExWapp.Debug.test_handshake(url)
+
+      case @expected do
+        :hello -> assert {:ok, %WAWebProtobufsWa6.HandshakeMessage.ServerHello{}} = result
+        :invalid_proto -> assert {:error, %Protox.DecodingError{}} = result
+        expected -> assert result == {:error, expected}
+      end
+
+      assert_received {:client_hello, <<_::256>>}
+    end
   end
 
   defp serve(peer) do
+    serve_socket(fn socket, owner ->
+      {:ok, 2, hello} = receive_frame(socket)
+      {hello, peer} = Peer.hello(peer, Peer.unframe(hello))
+      send_frame(socket, Frame.encode(hello, include_header: true))
+      {:ok, 2, finish} = receive_frame(socket)
+      {keys, payload} = Peer.finish(peer, Peer.unframe(finish))
+      send(owner, {:socket_authenticated, self(), payload})
+
+      frames =
+        Frame.encode(
+          Peer.encrypt(
+            keys.write,
+            0,
+            Binary.encode!(%Node{tag: "ack", attrs: %{"id" => "first"}})
+          )
+        ) <>
+          Frame.encode(<<0, 1>>) <>
+          Frame.encode(
+            Peer.encrypt(
+              keys.write,
+              2,
+              Binary.encode!(%Node{tag: "ack", attrs: %{"id" => "after-corruption"}})
+            )
+          )
+
+      send_frame(socket, frames)
+      receive_payloads(socket, keys.read, 0, owner)
+    end)
+  end
+
+  defp serve_socket(exchange) do
     {:ok, listener} =
       :gen_tcp.listen(0, [:binary, active: false, packet: :http_bin, ip: {127, 0, 0, 1}])
 
@@ -94,32 +175,7 @@ defmodule ExWapp.RawWebSocketIntegrationTest do
           )
 
         :inet.setopts(socket, packet: :raw)
-        {:ok, 2, hello} = receive_frame(socket)
-        {hello, peer} = Peer.hello(peer, Peer.unframe(hello))
-        send_frame(socket, Frame.encode(hello, include_header: true))
-        {:ok, 2, finish} = receive_frame(socket)
-        {keys, payload} = Peer.finish(peer, Peer.unframe(finish))
-        send(owner, {:socket_authenticated, self(), payload})
-
-        frames =
-          Frame.encode(
-            Peer.encrypt(
-              keys.write,
-              0,
-              Binary.encode!(%Node{tag: "ack", attrs: %{"id" => "first"}})
-            )
-          ) <>
-            Frame.encode(<<0, 1>>) <>
-            Frame.encode(
-              Peer.encrypt(
-                keys.write,
-                2,
-                Binary.encode!(%Node{tag: "ack", attrs: %{"id" => "after-corruption"}})
-              )
-            )
-
-        send_frame(socket, frames)
-        receive_payloads(socket, keys.read, 0, owner)
+        exchange.(socket, owner)
       end)
 
     on_exit(fn -> :gen_tcp.close(listener) end)

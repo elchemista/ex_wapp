@@ -49,7 +49,7 @@ Add ExWapp and the JSON implementation of your choice to your application:
 ```elixir
 def deps do
   [
-    {:ex_wapp, "~> 0.1.7"},
+    {:ex_wapp, "~> 0.1.8"},
     {:jason, "~> 1.4"}
   ]
 end
@@ -94,7 +94,7 @@ OTP's Ed25519 primitive agree for valid converted XEdDSA signatures, but expose
 differences for noncanonical signatures and malformed inputs. See the
 [dependency comparison](docs/design-decisions.md) before replacing it.
 
-The 0.1.6 dependency baseline was checked against Hex on 2026-11-12. All 17
+The 0.1.8 dependency baseline was checked against Hex on 2026-12-03. All 17
 locked direct and transitive packages use their latest stable releases;
 pre-releases are excluded. Direct dependencies are:
 
@@ -106,7 +106,7 @@ pre-releases are excluded. Direct dependencies are:
 | `websockex` | 0.5.1 | Runtime |
 | `credo` | 1.7.19 | Development/test |
 | `dialyxir` | 1.4.9 | Development/test |
-| `ex_doc` | 0.40.4 | Development |
+| `ex_doc` | 0.40.5 | Development |
 
 ## Quick start
 
@@ -351,6 +351,9 @@ Supply already encoded MP4/WebP bytes; ExWapp does not transcode, generate
 thumbnails or determine dimensions/duration. `gif_playback: true` sends an MP4
 with GIF-style playback. Incoming videos and stickers expose a
 `%ExWapp.Media.Ref{type: :video | :sticker}` that works with `download_media/3`.
+For live and imported messages, check `message.content.spoiler?` before displaying
+text, captions or media previews.
+
 Reactions arrive as messages with `content.kind == :reaction` and a `reaction`
 map containing `message_id`, `chat_jid`, `from_me`, `participant`, `text`, and
 `sender_timestamp_ms`. The key describes the target; the outer message describes
@@ -540,7 +543,7 @@ Disabling initial app-state sync can leave contacts and chat metadata
 incomplete. It is mainly useful for send-only or externally persisted
 integrations.
 
-### Send safety and resource limits in 0.1.6
+### Send safety and resource limits
 
 - A message ACK 429 starts the configured safety cool-off. ACK 401/403 suppresses
   that recipient temporarily; a connection-level forbidden response keeps its
@@ -564,8 +567,11 @@ integrations.
 - Stored delivered/read statuses cannot be downgraded by a late retry failure.
   Delivery events from concurrent workers can still arrive out of order; consumers
   should reconcile a conflicting failure event with the stored message status.
-- Each session has at most 32 operation workers, four ordinary media operations,
-  and two history-blob workers with a queue of 16 blobs. History requests have a
+- Each session defaults to 32 simultaneous supervised tasks. Pass a positive
+  integer to `ExWapp.start_link(max_concurrency: 8)` or to `ExWapp.new/1` with
+  the session transport. A normal session send returns `{:error, :send_workers_busy}`
+  when the budget is full. Media work also has a limit of four, and up to two
+  history-blob workers consume the same budget with a queue of 16 blobs. History requests have a
   60-second cooldown per chat and a separate one-per-second request budget.
   The phone's asynchronous history events are not correlated to a request ID.
 - Downloads require HTTPS and validated encryption metadata. Known WhatsApp/CDN
@@ -656,13 +662,24 @@ mix hex.build
 ```
 
 Pull requests and pushes to `main` run tests on Elixir 1.19/OTP 28 and Elixir
-1.20/OTP 29. Credo and Dialyzer run as separate required checks.
+1.20/OTP 29. Credo and Dialyzer run as separate required checks. A weekly
+[protocol check](docs/protocol-reference.md#weekly-protocol-check) compares
+whatsmeow with the reviewed snapshot.
 
 The coverage configuration excludes the generated `WA*` Protox modules. Those
 modules are validated by schema, wire-compatibility, and round-trip tests;
 including every generated line would measure the size of the protocol snapshot
 rather than the maintained ExWapp implementation. CI rejects maintained-code
-coverage below 90%.
+coverage below 94%.
+
+Every Monday the dependency freshness workflow resolves the latest releases
+allowed by `mix.exs` and runs the suite on both supported OTP versions. The daily
+security audit checks the committed lockfile against current Hex advisories.
+The freshness job uses a disposable checkout.
+
+For offline bot tests use `ExWapp.Testing.new/1` with the usual connect and send
+functions. Inject a message with `ExWapp.Testing.incoming/4` and receive
+`{:ex_wapp_sent, session_id, message}` in the owner process.
 
 Protocol integration tests exchange authenticated Noise and Signal messages with
 local peers, exercise HTTP/HTTPS and WebSocket servers, and verify persistence
@@ -670,11 +687,11 @@ and recovery after failures. They run without a WhatsApp account. The HTTPS
 tests require `openssl` to generate a temporary certificate authority and server
 certificate; certificate verification remains enabled.
 
-### Publishing 0.1.7 to Hex
+### Publishing 0.1.8 to Hex
 
 The release version is defined in `mix.exs`. The installation example,
-changelog and documentation source links use version `0.1.7`.
-The Git tag `v0.1.7` must identify the source commit being published.
+changelog and documentation source links use version `0.1.8`.
+The Git tag `v0.1.8` must identify the source commit being published.
 After the checks above, maintainers can inspect the local package and perform
 a publish dry run before uploading the package and documentation:
 
@@ -687,7 +704,7 @@ mix hex.publish
 The package includes source, generated protocol modules, documentation,
 the supervised-session example and license. It excludes local dependencies,
 compiled output, tests, logs and account/session stores. The generated
-`ex_wapp-0.1.7.tar` is a local build artifact and is ignored by Git.
+`ex_wapp-0.1.8.tar` is a local build artifact and is ignored by Git.
 
 ## License
 

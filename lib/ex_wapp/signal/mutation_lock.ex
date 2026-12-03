@@ -3,7 +3,9 @@ defmodule ExWapp.Signal.MutationLock do
 
   use GenServer
 
-  defstruct locks: %{}, monitors: %{}
+  @max_waiting_per_key 64
+  @max_waiting_total 1024
+  defstruct locks: %{}, monitors: %{}, waiting_count: 0
 
   @type key :: term()
   @type lock :: %{
@@ -61,8 +63,19 @@ defmodule ExWapp.Signal.MutationLock do
         {:reply, :ok, state}
 
       lock ->
-        updated_lock = %{lock | waiting: :queue.in(from, lock.waiting)}
-        {:noreply, %{state | locks: Map.put(state.locks, key, updated_lock)}}
+        if state.waiting_count >= @max_waiting_total or
+             :queue.len(lock.waiting) >= @max_waiting_per_key do
+          {:reply, :busy, state}
+        else
+          updated_lock = %{lock | waiting: :queue.in(from, lock.waiting)}
+
+          {:noreply,
+           %{
+             state
+             | locks: Map.put(state.locks, key, updated_lock),
+               waiting_count: state.waiting_count + 1
+           }}
+        end
     end
   end
 
@@ -115,7 +128,7 @@ defmodule ExWapp.Signal.MutationLock do
   end
 
   defp run_coordinated(coordinator, key, process_key, fun) do
-    :ok = GenServer.call(coordinator, {:acquire, key}, :infinity)
+    :ok = acquire(coordinator, key, 10)
     Process.put(process_key, true)
 
     try do
@@ -123,6 +136,19 @@ defmodule ExWapp.Signal.MutationLock do
     after
       Process.delete(process_key)
       release(coordinator, key)
+    end
+  end
+
+  # Keep the existing blocking API. Excess callers back off outside the
+  # coordinator, so overload cannot collect unlimited deferred replies.
+  defp acquire(coordinator, key, delay) do
+    case GenServer.call(coordinator, {:acquire, key}, :infinity) do
+      :ok ->
+        :ok
+
+      :busy ->
+        Process.sleep(delay + :rand.uniform(delay))
+        acquire(coordinator, key, min(250, delay * 2))
     end
   end
 
@@ -146,6 +172,8 @@ defmodule ExWapp.Signal.MutationLock do
         %{state | locks: Map.delete(state.locks, key)}
 
       {{:value, {owner, _tag} = from}, remaining} ->
+        state = %{state | waiting_count: state.waiting_count - 1}
+
         if Process.alive?(owner) do
           monitor = Process.monitor(owner)
           GenServer.reply(from, :ok)

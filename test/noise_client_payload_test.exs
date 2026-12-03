@@ -318,4 +318,21 @@ defmodule ExWapp.Noise.ClientPayloadTest do
 
     store
   end
+
+  test "login payload falls back to zero for a nonnumeric username and fills empty device information" do
+    store = store_fixture()
+
+    :ok =
+      Store.persist(store, %{
+        pairing: %{device: %{jid: %ExWapp.JID{user: "nonnumeric", device: 5}}},
+        client_info: %{device_name: ""}
+      })
+
+    assert {:ok, payload, _} = NoiseClientPayload.build(%Noise{store: store}, Config.defaults())
+    assert {:ok, decoded} = ClientPayloadProto.decode(payload)
+    assert decoded.username == 0
+    assert decoded.userAgent.device == Config.defaults().protocol.user_agent.device_name
+    assert {:error, :invalid_noise_state} = NoiseClientPayload.build(nil)
+    assert {:error, :invalid_noise_state} = NoiseClientPayload.build(%Noise{store: store}, nil)
+  end
 end

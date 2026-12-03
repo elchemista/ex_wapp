@@ -114,10 +114,25 @@ defmodule ExWapp.Session.MessageNode do
     node = %{node | attrs: Map.delete(attrs, "mediatype")}
 
     node
+    |> apply_interactive_options(opts[:interactive_type])
     |> apply_reaction_options(opts)
     |> put_encrypted_mediatype(Keyword.get(opts, :mediatype))
     |> append_additional_nodes(Keyword.get(opts, :additional_message_nodes, []))
   end
+
+  defp apply_interactive_options(node, kind) when kind in [:edit, :revoke, :admin_revoke] do
+    value = %{edit: "1", revoke: "7", admin_revoke: "8"}[kind]
+    hide_reaction_decrypt_failure(%{node | attrs: Map.put(node.attrs, "edit", value)})
+  end
+
+  defp apply_interactive_options(node, :poll_vote),
+    do: node |> hide_reaction_decrypt_failure() |> poll_meta("vote")
+
+  defp apply_interactive_options(node, :poll), do: poll_meta(node, "creation")
+  defp apply_interactive_options(node, _), do: node
+
+  defp poll_meta(node, type),
+    do: append_additional_nodes(node, [%Binary.Node{tag: "meta", attrs: %{"polltype" => type}}])
 
   defp apply_reaction_options(%Binary.Node{attrs: %{"type" => "reaction"}} = node, opts) do
     attrs =
