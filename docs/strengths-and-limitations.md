@@ -70,12 +70,13 @@ offline suite.
 
 ### The high-level feature surface is intentionally incomplete
 
-The supported send API currently covers text, image, video, WebP sticker, audio, document,
-location, contact, event, and reaction messages. Older history can be requested
-explicitly from the phone with a known message anchor. Other protocol capabilities visible in generated
-schemas are not automatically supported public features. In particular, users
-should not assume public support for every media type, edit, poll,
-channel, community, business, or calling operation.
+The send API covers text, image, video, WebP sticker, audio, document,
+location, contact, event, reactions, polls, encrypted votes and image/video
+albums. Applications can edit their own text messages, revoke their own
+messages, manage group membership and roles, and request older history from
+the phone using a known anchor. Edits and revocations appear in local history
+as events referring to the original message ID. Channel, community and
+business features have a narrower public API than the generated schemas.
 
 Call storage contains signalling metadata only. ExWapp does not implement VoIP
 audio/video or answering calls.

@@ -55,6 +55,10 @@ defmodule ExWapp do
     * `:runtime` - Per-session runtime config overrides (same shape as
       `config :ex_wapp, :runtime`).
 
+    * `:max_concurrency` - Maximum simultaneous supervised outbound tasks for
+      this session. Accepts a positive integer and defaults to 32. When all
+      slots are occupied, an ordinary send returns `{:error, :send_workers_busy}`.
+
     * `:client_version` / `:wa_version` - Optional shorthand override for
       `runtime.protocol.client_version`. Accepted forms:
       `"2.3000.1034187832"`, `{2, 3000, 1034187832}`, or
@@ -1158,4 +1162,39 @@ defmodule ExWapp do
   @spec get_chat_info(GenServer.server(), String.t()) ::
           {:ok, ExWapp.Chat.chat()} | {:error, :not_found}
   defdelegate get_chat_info(session, jid), to: Session
+
+  @typep conversation_target :: Client.t() | GenServer.server()
+  @typep conversation_send_result ::
+           Client.API.message_result() | {:ok, String.t()} | {:error, term()}
+  @type album_result :: %{id: String.t(), children: [String.t()]}
+  @type album_item ::
+          {:image | :video, Media.source()} | {:image | :video, Media.source(), keyword()}
+
+  @doc "Creates a poll with two to twelve options. Set `:max_selections` to zero for unlimited selections."
+  @spec send_poll(conversation_target(), String.t(), String.t(), [String.t()], keyword()) ::
+          conversation_send_result()
+  defdelegate send_poll(target, jid, name, options, opts \\ []), to: ExWapp.Conversation
+
+  @doc "Votes on a stored poll by option name. An empty list retracts the vote."
+  @spec send_poll_vote(conversation_target(), String.t(), String.t(), [String.t()], keyword()) ::
+          conversation_send_result()
+  defdelegate send_poll_vote(target, jid, poll_id, options, opts \\ []), to: ExWapp.Conversation
+
+  @doc "Sends a text edit for a message authored by this account."
+  @spec edit_message(conversation_target(), String.t(), String.t(), String.t(), keyword()) ::
+          conversation_send_result()
+  defdelegate edit_message(target, jid, message_id, text, opts \\ []), to: ExWapp.Conversation
+
+  @doc "Requests revocation of your own message. Group administrators can pass the original sender's JID as `:participant`."
+  @spec revoke_message(conversation_target(), String.t(), String.t(), keyword()) ::
+          conversation_send_result()
+  defdelegate revoke_message(target, jid, message_id, opts \\ []), to: ExWapp.Conversation
+
+  @doc "Sends an album of image or video entries as `{type, source}` or `{type, source, opts}`. Returns the parent ID and sent child IDs, including partial progress on failure."
+  @spec send_album(conversation_target(), String.t(), [album_item()], keyword()) ::
+          {:ok, Client.t(), album_result()}
+          | {:ok, album_result()}
+          | {:error, term()}
+          | Client.API.client_error()
+  defdelegate send_album(target, jid, items, opts \\ []), to: ExWapp.Conversation
 end

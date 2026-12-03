@@ -775,4 +775,30 @@ defmodule ExWapp.SignalSessionStoreTest do
     Enum.each(task_pids, &send(&1, {:concurrency_test_go, gate}))
     Task.await_many(tasks, 30_000)
   end
+
+  test "map and ETS sessions resolve structured addresses and expire missing timestamps" do
+    peer = "1555:4@s.whatsapp.net"
+
+    for store <- [SessionStore.new(), SessionStore.new_ets()] do
+      assert SessionStore.stale_or_missing?(store, [peer], 60_000)
+      saved = SessionStore.put_session(store, peer, %{label: :device})
+
+      assert SessionStore.get_session(saved, %{user: "1555", server: "s.whatsapp.net", device: 4}) ==
+               {:ok, %{label: :device}}
+
+      refute SessionStore.stale_or_missing?(saved, [peer], 60_000)
+      saved = SessionStore.put_session(saved, "1555@s.whatsapp.net", %{label: :base})
+
+      for address <- [%{user: "1555"}, %{user: "1555", server: "s.whatsapp.net"}] do
+        assert SessionStore.get_session(saved, address) == {:ok, %{label: :base}}
+      end
+
+      assert SessionStore.delete_sessions_for_user(saved, "") == saved
+
+      assert [] ==
+               saved
+               |> SessionStore.delete_sessions_for_user(peer)
+               |> SessionStore.list_sessions()
+    end
+  end
 end

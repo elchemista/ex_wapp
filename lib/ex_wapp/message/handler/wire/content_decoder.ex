@@ -8,6 +8,8 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
   events.
   """
 
+  alias ExWapp.Message.Interactive
+
   alias WAWebProtobufsE2E.{
     AudioMessage,
     ContactMessage,
@@ -38,12 +40,16 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
   Same as `apply_media_from_plaintext/2` for an already-decoded message.
   """
   @spec apply_media_from_message(map(), Message.t()) :: map()
-  def apply_media_from_message(message_data, %Message{} = message),
-    do: apply_supported_content(message_data, message)
+  def apply_media_from_message(message_data, %Message{} = message) do
+    fields = apply_supported_content(message_data, message)
+    parent = find_in_message(message, &Interactive.album_parent/1, 0)
+    fields = if parent, do: Map.put(fields, :album_id, parent), else: fields
+    if spoiler?(message), do: Map.put(fields, :spoiler?, true), else: fields
+  end
 
   @spec apply_supported_content(map(), Message.t()) :: map()
   defp apply_supported_content(message_data, message) do
-    case extract_supported_content(message, 0) do
+    case find_in_message(message, &extract_supported_content_shallow/1, 0) do
       %{kind: :media, type: type, ref: ref, caption: caption} ->
         message_data
         |> Map.put(:media, ref)
@@ -61,7 +67,7 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
         message_data
         |> Map.put(:location, location)
         |> Map.put(:content_type, :location)
-        |> Map.put(:text, location.comment || location.name || location.address)
+        |> Map.put(:text, location_text(location))
 
       %{kind: :contact, value: contact} ->
         message_data
@@ -75,10 +81,15 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
         |> Map.put(:content_type, :event)
         |> Map.put(:text, event.name)
 
+      %{kind: kind, value: details} ->
+        Map.merge(message_data, %{content_type: kind, details: details})
+
       nil ->
         message_data
     end
   end
+
+  defp location_text(location), do: location.comment || location.name || location.address
 
   @doc """
   Distinguishes protocol payloads from user content and extracts message text.
@@ -108,12 +119,18 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
     {:protocol, nil}
   end
 
+  def classify_message(
+        %Message{protocolMessage: %{type: type, key: %WACommon.MessageKey{}}},
+        _count
+      )
+      when type in [:MESSAGE_EDIT, :REVOKE], do: {:user_message, nil}
+
   def classify_message(%Message{protocolMessage: protocol}, _count) when not is_nil(protocol) do
     {:protocol, nil}
   end
 
   def classify_message(%Message{} = message, _count) do
-    {:user_message, extract_message_text(message, 0)}
+    {:user_message, message_text(message, &valid_text_payload?/1)}
   end
 
   @doc """
@@ -137,20 +154,27 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
     end
   end
 
-  @spec extract_supported_content(Message.t(), non_neg_integer()) :: map() | nil
-  defp extract_supported_content(_message, depth) when depth > @max_message_decode_depth,
+  @spec find_in_message(Message.t() | nil, (Message.t() -> value), non_neg_integer()) ::
+          value | nil
+        when value: var
+  defp find_in_message(_message, _extract, depth) when depth > @max_message_decode_depth,
     do: nil
 
-  defp extract_supported_content(message, depth) do
-    extract_supported_content_shallow(message) ||
+  defp find_in_message(nil, _extract, _depth), do: nil
+
+  defp find_in_message(message, extract, depth) do
+    extract.(message) ||
       Enum.find_value(wrapped_messages(message), fn wrapped ->
-        extract_supported_content(wrapped, depth + 1)
+        find_in_message(wrapped, extract, depth + 1)
       end)
   end
 
   @spec extract_supported_content_shallow(Message.t()) :: map() | nil
   defp extract_supported_content_shallow(message) do
-    extract_media_content(message) || extract_structured_content(message)
+    case Interactive.decode(message) do
+      {kind, details} -> %{kind: kind, value: details}
+      nil -> extract_media_content(message) || extract_structured_content(message)
+    end
   end
 
   defp extract_media_content(message) do
@@ -221,7 +245,11 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
       message.documentWithCaptionMessage,
       message.viewOnceMessageV2,
       message.viewOnceMessageV2Extension,
-      message.lottieStickerMessage
+      message.lottieStickerMessage,
+      message.spoilerMessage,
+      message.groupMentionedMessage,
+      message.pollCreationMessageV4,
+      message.audioStickerMessage
     ]
 
     for %{message: %Message{} = wrapped} <- wrappers, do: wrapped
@@ -436,29 +464,24 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
     }
   end
 
-  @spec extract_message_text(Message.t(), non_neg_integer()) :: binary() | nil
-  defp extract_message_text(_message, depth) when depth > @max_message_decode_depth, do: nil
-
-  defp extract_message_text(message, depth) do
-    extract_message_text_shallow(message) ||
-      Enum.find_value(wrapped_messages(message), fn wrapped ->
-        extract_message_text(wrapped, depth + 1)
-      end)
+  @doc false
+  @spec message_text(Message.t() | nil, (binary() | nil -> boolean())) :: binary() | nil
+  def message_text(message, valid_text?) do
+    find_in_message(
+      message,
+      fn msg ->
+        Enum.find(
+          [msg.conversation, msg.extendedTextMessage && msg.extendedTextMessage.text],
+          valid_text?
+        )
+      end,
+      0
+    )
   end
 
-  @spec extract_message_text_shallow(Message.t()) :: binary() | nil
-  defp extract_message_text_shallow(message) do
-    cond do
-      valid_text_payload?(message.conversation) ->
-        message.conversation
-
-      is_map(message.extendedTextMessage) and
-          valid_text_payload?(message.extendedTextMessage.text) ->
-        message.extendedTextMessage.text
-
-      true ->
-        nil
-    end
+  @spec spoiler?(Message.t()) :: boolean()
+  defp spoiler?(message) do
+    find_in_message(message, &match?(%{message: %Message{}}, &1.spoilerMessage), 0) == true
   end
 
   @spec valid_text_payload?(binary() | nil) :: boolean()

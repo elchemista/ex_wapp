@@ -153,4 +153,38 @@ defmodule ExWapp.PrekeyFetcherProtocolTest do
       ]
     }
   end
+
+  test "transport adapters can return binary wrappers and variable-width prekey IDs", ctx do
+    jid = "1555:4@s.whatsapp.net"
+    node = user(jid, ctx)
+
+    signed = %Node{
+      tag: "skey",
+      content: [
+        %Node{tag: "id", content: {:raw, <<255, 0, 1, 1>>}},
+        %Node{tag: "value", content: [{:raw, ctx.signed.public}]},
+        %Node{tag: "signature", content: [ctx.signed.signature]}
+      ]
+    }
+
+    key = %Node{
+      tag: "key",
+      content: [%Node{tag: "id", content: <<7>>}, raw("value", ctx.prekey.public)]
+    }
+
+    fields = [raw("registration", <<1>>), raw("identity", ctx.identity.public)]
+
+    fetch = fn children ->
+      peer = directory({:ok, response([%{node | content: fields ++ children}])})
+      PrekeyFetcher.fetch_prekeys(peer, jid)
+    end
+
+    assert {:ok, bundle} = fetch.([signed, key])
+    assert {bundle.registration_id, bundle.signed_prekey.id, bundle.prekey.id} == {0, 257, 7}
+
+    for incomplete <- [nil, [%Node{tag: "value", content: :invalid}]] do
+      assert {:ok, %{prekey: nil}} = fetch.([signed, %{key | content: incomplete}])
+      assert {:error, :incomplete_bundle} = fetch.([%{signed | content: incomplete}])
+    end
+  end
 end

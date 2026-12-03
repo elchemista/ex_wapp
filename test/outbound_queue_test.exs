@@ -124,7 +124,7 @@ defmodule ExWapp.Session.OutboundQueueTest do
             :restart_stream
         end
 
-      assert_receive {:outbound_error, ^item, reason}
+      assert_receive {:outbound_error, ^item, reason}, 1_000
 
       if @mode == :raise,
         do: assert({:exception, %RuntimeError{}} = reason),

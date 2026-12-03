@@ -63,4 +63,25 @@ defmodule ExWapp.Session.Outbound.IQRequestsTest do
       {:error, :closed}
     end
   end
+
+  test "device and group IQs distinguish server denial from an unanswered query", %{state: state} do
+    jid = "1555@s.whatsapp.net"
+    group = "123@g.us"
+
+    deny = fn node ->
+      send(self(), {:prekey_error, node.attrs["id"], :denied})
+      :ok
+    end
+
+    assert {:error, {:usync_query_error, :denied}} = IQRequests.query_devices(state, [jid], deny)
+
+    assert {:error, {:group_info_query_error, :denied}} =
+             IQRequests.query_group_info(state, group, deny)
+
+    state = %{state | runtime_cfg: %{iq: %{usync_timeout_ms: 1, group_info_timeout_ms: 1}}}
+    assert {:error, :usync_timeout} = IQRequests.query_devices(state, [jid], fn _ -> :ok end)
+
+    assert {:error, :group_info_timeout} =
+             IQRequests.query_group_info(state, group, fn _ -> :ok end)
+  end
 end

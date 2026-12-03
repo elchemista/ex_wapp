@@ -238,4 +238,27 @@ defmodule ExWapp.Session.Worker.NodeHandlerTest do
     assert_receive {:request_placeholder_resend, "15550002222@lid",
                     "15550009999:7@s.whatsapp.net", "MESSAGE_1", ^metadata}
   end
+
+  test "retry and placeholder actions forward the identifiers and metadata to the session" do
+    jid = "1555@s.whatsapp.net"
+
+    for action <- [
+          {:retry_outgoing_message, jid, "m1"},
+          {:retry_outgoing_message, jid, "m2", %{count: 2}}
+        ] do
+      NodeHandler.safe_handle_action(action, %{})
+      assert_receive ^action
+    end
+
+    NodeHandler.safe_handle_action({:request_placeholder_resend, jid, jid, "m3"}, %{})
+    assert_receive {:request_placeholder_resend, ^jid, ^jid, "m3", %{}}
+    ref = make_ref()
+
+    assert :ok =
+             NodeHandler.safe_handle_action({:error, :expired}, %{
+               qr_subscribers: %{ref => {self(), nil}}
+             })
+
+    assert_receive {:ex_wapp_qr, ^ref, {:error, :expired}}
+  end
 end

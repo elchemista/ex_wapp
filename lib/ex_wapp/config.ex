@@ -11,10 +11,10 @@ defmodule ExWapp.Config do
   # was verified upstream and let `client_version_status/2` report its age — a stale
   # version fails as an unexplained refusal at connect time, which is expensive
   # to diagnose from the far end.
-  # 2.3000.1054751086 is what whatsmeow ships as of 19d6135 (2026-11-16);
+  # 2.3000.1054751086 is what whatsmeow ships as of f9f3b1a (2026-12-02);
   # scripts/update_wa_protos.sh refreshes that checkout, and
   # tmp/whatsmeow_upstream/store/clientpayload.go carries the current value.
-  @client_version_verified_on ~D[2026-11-23]
+  @client_version_verified_on ~D[2026-12-03]
   @client_version_stale_after_days 120
 
   @type runtime_cfg :: map()
@@ -67,6 +67,7 @@ defmodule ExWapp.Config do
         max_pending_requests: 1_000
       },
       send: %{
+        max_concurrency: 32,
         max_outgoing_retry_attempts: 2,
         max_session_repair_attempts: 2,
         session_repair_backoff_ms: [0, 3_000],
@@ -371,6 +372,7 @@ defmodule ExWapp.Config do
       [:send, :confirm_timeout_ms],
       Keyword.get(opts, :silent_drop_confirm_timeout_ms)
     )
+    |> maybe_put_in([:send, :max_concurrency], Keyword.get(opts, :max_concurrency))
     |> maybe_put_in([:iq, :default_timeout_ms], Keyword.get(opts, :iq_timeout_ms))
     |> maybe_put_in([:iq, :max_pending_requests], Keyword.get(opts, :max_pending_iqs))
     |> maybe_put_in([:queue, :max_size], Keyword.get(opts, :queue_max_size))

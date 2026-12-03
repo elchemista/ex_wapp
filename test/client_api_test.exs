@@ -329,4 +329,36 @@ defmodule ExWapp.ClientApiTest do
       metadata: %{test_pid: self()}
     )
   end
+
+  test "message helpers supply default options and preserve payloads at the adapter" do
+    alias ExWapp.Client.API
+    client = new_client()
+    jid = "123@lid"
+    source = {:bytes, "media"}
+    anchor = %{id: "prior", from_me: false, timestamp: 123}
+
+    for {fun, type, args} <- [
+          {:send_image, :image, [source]},
+          {:send_video, :video, [source]},
+          {:send_sticker, :sticker, [source]},
+          {:send_audio, :audio, [source]},
+          {:send_document, :document, [source]},
+          {:send_location, :location, [1.0, 2.0]},
+          {:send_contact, :contact, ["Anna", "BEGIN:VCARD"]},
+          {:send_event, :event, ["Meeting", 123]},
+          {:send_reaction, :reaction, ["prior", ""]},
+          {:request_history, :history_request, [anchor]}
+        ] do
+      assert {:ok, _, id} = apply(API, fun, [client, jid | args])
+      assert_received {:adapter_send_message, %{type: ^type, to: ^jid, id: ^id, opts: []}}
+    end
+
+    assert {:ok, [%{id: "m1"}]} = API.get_messages(client, jid)
+    assert_received {:adapter_get_messages, ^jid, []}
+    assert {:ok, stream} = API.stream_messages(client, jid)
+    assert Enum.count(stream) == 1
+    assert {:ok, stream} = API.all_messages(client, jid)
+    assert Enum.count(stream) == 1
+    assert {:ok, _, [%{type: :message_received}]} = API.receive_message(client, "test")
+  end
 end

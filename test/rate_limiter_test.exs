@@ -189,4 +189,46 @@ defmodule ExWapp.RateLimiterTest do
       %{bucket | last_ms: bucket.last_ms - by_ms}
     end)
   end
+
+  test "daily quotas normalize device JIDs, roll over and respect warn-only mode" do
+    alias ExWapp.Quota
+
+    config = %{
+      quota: %{
+        per_jid: %{daily_messages: 1},
+        per_group: %{daily_messages: 1},
+        reset_timezone: "Etc/UTC"
+      }
+    }
+
+    state = %{runtime_cfg: config, quota: Quota.new()}
+    assert {:ok, state} = Quota.check_and_increment(state, "123:4@lid")
+
+    assert {:error, {:quota_exceeded, {:jid, 1}}, ^state} =
+             Quota.check_and_increment(state, "123@lid")
+
+    assert {:ok, state} = Quota.check_and_increment(state, "123@g.us")
+
+    assert {:error, {:quota_exceeded, {:group, 1}}, ^state} =
+             Quota.check_and_increment(state, "123@g.us")
+
+    warn = put_in(state.runtime_cfg.quota[:on_exceeded], :warn_only)
+    assert {:ok, next} = Quota.check_and_increment(warn, "123@g.us")
+    assert next.quota.per_group["123@g.us"] == 2
+
+    for tz <- [nil, "Unknown/Zone"] do
+      old = %{
+        state
+        | quota: %{state.quota | period_key: "2000-01-01"},
+          runtime_cfg: %{quota: %{reset_timezone: tz}}
+      }
+
+      assert {:ok, fresh} = Quota.check_and_increment(old, "123@lid")
+      assert fresh.quota.session_count == 1
+      assert fresh.quota.per_group == %{}
+      assert fresh.quota.period_key == Date.to_iso8601(Date.utc_today())
+    end
+
+    assert {:ok, ^state} = Quota.check_and_increment(state, nil)
+  end
 end

@@ -57,6 +57,9 @@ defmodule ExWapp.ProtoOctoberSnapshotTest do
     assert {:audioMessage, audio} = sticker.audio
     assert audio.mimetype == "audio/ogg"
     assert audio.seconds == 3
+
+    content = ExWapp.Message.Handler.Inbound.Content.decode_message(message, <<>>)
+    assert %{kind: :media, media_type: :sticker, media: %{mimetype: "image/webp"}} = content
   end
 
   test "location requests and cancellations preserve their referenced message" do

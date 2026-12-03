@@ -109,9 +109,14 @@ defmodule ExWapp.Message.Handler.Inbound.Content do
         )
 
       :user_message ->
-        decoded
-        |> apply_media_fields()
-        |> canonical_user_content(decoded_text, fallback_text, diagnostics)
+        fields = apply_media_fields(decoded)
+        content = canonical_user_content(fields, decoded_text, fallback_text, diagnostics)
+
+        %{
+          content
+          | spoiler?: Map.get(fields, :spoiler?) == true,
+            album_id: Map.get(fields, :album_id)
+        }
     end
   end
 
@@ -135,6 +140,15 @@ defmodule ExWapp.Message.Handler.Inbound.Content do
       diagnostics: diagnostics
     )
   end
+
+  defp canonical_user_content(
+         %{content_type: kind, details: details},
+         _text,
+         _fallback,
+         diagnostics
+       )
+       when kind in [:poll, :poll_vote, :edit, :revoke, :album],
+       do: MessageContent.new(kind, details: details, diagnostics: diagnostics)
 
   defp canonical_user_content(%{reaction: reaction}, _text, _fallback, diagnostics) do
     MessageContent.new(:reaction, reaction: reaction, diagnostics: diagnostics)

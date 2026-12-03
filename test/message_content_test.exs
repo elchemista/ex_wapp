@@ -48,4 +48,20 @@ defmodule ExWapp.Message.ContentTest do
 
     assert diagnostics.encrypted
   end
+
+  test "legacy structured, protocol and unrecognized records keep distinct canonical kinds" do
+    alias ExWapp.Message.Content
+
+    for key <- [:location, :contact, :event] do
+      data = %{key => %{name: "value"}, text: "caption"}
+      content = Content.from_legacy(data)
+      assert content.kind == key
+      assert Map.fetch!(content, key) == data[key]
+      assert Map.take(Content.to_legacy(content), [key, :text]) == data
+    end
+
+    protocol = Content.from_legacy(%{message_content_type: :protocol, protocol_payload: <<1, 2>>})
+    assert %{kind: :protocol, protocol_payload: <<1, 2>>} = protocol
+    assert Content.from_legacy(%{}) == Content.new(:unsupported)
+  end
 end

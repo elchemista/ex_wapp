@@ -167,4 +167,52 @@ defmodule ExWapp.StoreAdapterFailureTest do
     assert Prekeys.advertise_ids(%{}, [nil, -1]) == %{}
     assert Prekeys.note_advertised_prekey_id(ctx.store, nil) == :ok
   end
+
+  test "persisted policy restores active cool-offs and pauses sending on write failure", %{
+    store: store
+  } do
+    alias ExWapp.Session.Worker.PolicyState
+    now = System.monotonic_time(:millisecond)
+
+    safety = %{
+      blocked_until_ms: now + 60_000,
+      counters: %{forbidden: [now]},
+      recipients: %{"recipient" => now}
+    }
+
+    state = %{store: store, safety: safety, quota: %{daily: 7}, send_health: %{paused: false}}
+    assert ^state = PolicyState.persist(state)
+    stored = Store.get(store, :outbound_policy)
+
+    assert_in_delta stored.safety.blocked_until_ms,
+                    System.system_time(:millisecond) + 60_000,
+                    1000
+
+    restored = PolicyState.restore(%{state | quota: %{}, safety: %{}})
+    assert restored.quota == state.quota
+    assert_in_delta restored.safety.blocked_until_ms, safety.blocked_until_ms, 2
+    assert_in_delta hd(restored.safety.counters.forbidden), now, 2
+    assert_in_delta restored.safety.recipients["recipient"], now, 2
+    FaultStore.arm(store, :update, {:return, {:error, :disk_full}})
+    assert PolicyState.persist(state).send_health.paused
+  end
+
+  test "only the same session may renew a live store claim" do
+    alias ExWapp.Store.SessionClaim
+    {:ok, owner} = Agent.start(fn -> nil end)
+    on_exit(fn -> if Process.alive?(owner), do: Agent.stop(owner) end)
+    assert :ok = SessionClaim.claim(owner)
+    assert :ok = SessionClaim.claim(owner)
+
+    assert Task.async(fn ->
+             assert_raise ArgumentError, ~r/already belongs/, fn -> SessionClaim.claim(owner) end
+           end)
+           |> Task.await()
+
+    claim = :global.whereis_name({SessionClaim, node(), owner})
+    monitor = Process.monitor(claim)
+    Agent.stop(owner)
+    assert_receive {:DOWN, ^monitor, :process, ^claim, :normal}
+    assert_raise ArgumentError, ~r/store_closed/, fn -> SessionClaim.claim(owner) end
+  end
 end

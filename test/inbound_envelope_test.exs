@@ -119,4 +119,18 @@ defmodule ExWapp.Message.Handler.Inbound.EnvelopeTest do
     refute Envelope.own_sender?(%{"to" => other}, other, nil, %{store: nil})
     refute Envelope.own_sender?(direct_attrs, "invalid", nil, state)
   end
+
+  test "invalid envelopes cannot authorize a sender or record a device" do
+    state = %{store: Memory.new()}
+    refute Envelope.from_me?(nil, "1555@s.whatsapp.net", state, %{})
+    refute Envelope.own_sender?(nil, "1555@s.whatsapp.net", nil, state)
+    assert Envelope.persist_lid_mappings(state, nil, nil, nil) == state
+    assert Envelope.persist_observed_devices(state, nil, nil, nil) == :ok
+    pn = "1555@s.whatsapp.net"
+    lid = "90001@lid"
+    Envelope.persist_lid_mappings(state, %{"sender_pn" => "1666@s.whatsapp.net"}, pn, nil)
+    assert Store.get(state.store, :lid_mapping, %{}) == %{}
+    Envelope.persist_lid_mappings(state, %{"sender_pn" => lid}, pn, nil)
+    assert Store.get(state.store, :lid_mapping)[{:pn_to_lid, pn}] == lid
+  end
 end

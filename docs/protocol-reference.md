@@ -9,9 +9,53 @@ Application developers should not build against the modules described here.
 The only supported application boundary is the `ExWapp` facade operating on a
 `%ExWapp.Client{}`.
 
-## Upstream snapshot: 2026-11-23
+## Upstream review for ExWapp 0.1.8
 
-The default WhatsApp Web version is `2.3000.1054751086`, verified against
+On 2026-12-03, whatsmeow still advertised `2.3000.1054751086` for the
+handshake. ExWapp keeps this default aligned with its schema source. The live
+WhatsApp Web service worker reported client revision `1057109637` on the same
+day. [Pinned client payload](https://github.com/tulir/whatsmeow/blob/f9f3b1a41006e943fb35f90a72958c2415ec9a9c/store/clientpayload.go) · [WhatsApp Web service worker](https://web.whatsapp.com/sw.js)
+
+The upstream protobuf definitions and binary token dictionary match the
+0.1.7 snapshot. Regenerating with Protox 2.1.0 produced the same 798 files.
+The intervening upstream changes relevant to this patch cover unavailable
+message requests, wrapped message content and plaintext media hashes.
+[Upstream changes since 0.1.7](https://github.com/tulir/whatsmeow/compare/19d61352436f3aeb21ad2cf93c2e3599ac409415...f9f3b1a41006e943fb35f90a72958c2415ec9a9c)
+
+To refresh from upstream `main`, run `scripts/update_wa_protos.sh`. To reproduce
+this snapshot, run:
+
+```bash
+UPSTREAM_REF=f9f3b1a41006e943fb35f90a72958c2415ec9a9c scripts/update_wa_protos.sh
+```
+
+The updater preserves local upstream edits by refusing to overwrite a dirty
+tracked checkout. `SKIP_FETCH=1` uses the current checkout directly. Compare
+`tmp/whatsmeow_upstream/store/clientpayload.go` with `ExWapp.Config`, then update
+the verification date. The updater runs E2E, media, history, sync-action and
+snapshot wire tests. Run the full suite and maintained-code coverage afterward.
+Live pairing requires validation against a WhatsApp account.
+
+## Weekly protocol check
+
+The **WhatsApp protocol check** workflow runs every Monday at 06:17 UTC and
+can also be started from the Actions tab. It compares whatsmeow's `main`
+with the reviewed commit in `scripts/check_protocol.py` and compares its
+advertised client version with `ExWapp.Config`. It checks protobuf sources,
+the binary token dictionary and selected Go handlers for messages, media,
+pairing, group operations and app state. The job separately checks the live WhatsApp Web service-worker revision against
+`REVIEWED_WEB_REVISION`. On December 3 a later check observed `1057118016`;
+whatsmeow still advertised `2.3000.1054751086` for the handshake. The job summary lists changed paths
+and links to the upstream comparison. Differences or a failed fetch make the
+job fail.
+
+Run `python3 scripts/check_protocol.py` locally for the same report. After
+reviewing a change, regenerate affected schemas, verify the client version
+and wire tests, and advance `REVIEWED` in the script to the reviewed commit.
+
+## Upstream snapshot in ExWapp 0.1.7
+
+The default WhatsApp Web version was `2.3000.1054751086`, verified against
 [whatsmeow `19d6135`](https://github.com/tulir/whatsmeow/blob/19d61352436f3aeb21ad2cf93c2e3599ac409415/store/clientpayload.go)
 (commit dated 2026-11-16). The 798 generated Protox modules use that checkout.
 The [schema changes](https://github.com/tulir/whatsmeow/compare/c88388f983b4bc43dfd0bcc2b46969fcde82d61f...19d61352436f3aeb21ad2cf93c2e3599ac409415)
@@ -22,20 +66,6 @@ token dictionary matches the previous snapshot.
 Amarula's `update_wa_version.exs --check` read `2.3000.1055865300` from the
 WhatsApp Web service worker on 2026-11-23. The built-in version follows the
 same upstream snapshot as the protobuf schemas.
-
-To refresh from upstream `main`, run `scripts/update_wa_protos.sh`. To reproduce
-this snapshot, run:
-
-```bash
-UPSTREAM_REF=19d61352436f3aeb21ad2cf93c2e3599ac409415 scripts/update_wa_protos.sh
-```
-
-The updater preserves local upstream edits by refusing to overwrite a dirty
-tracked checkout. `SKIP_FETCH=1` uses the current checkout directly. Compare
-`tmp/whatsmeow_upstream/store/clientpayload.go` with `ExWapp.Config`, then update
-the verification date. The updater runs E2E, media, history, sync-action and
-snapshot wire tests. Run the full suite and maintained-code coverage afterward.
-Live pairing requires validation against a WhatsApp account.
 
 ## Upstream snapshot in ExWapp 0.1.6
 
@@ -527,3 +557,25 @@ that payload.
 See [protocol flow](protocol-flow.md) for sequencing,
 [architecture](architecture.md) for ownership boundaries, and
 [strengths and limitations](strengths-and-limitations.md) for operational risk.
+
+### Interactive messages and group management
+
+`ExWapp.send_poll/5` creates a poll and `ExWapp.send_poll_vote/5` accepts
+option names or an empty list to clear a vote. The session looks up the
+original poll in the chat store. Incoming votes carry authenticated choices in
+`message.content.details.choices` when the original poll and sender identity
+are available. Preserve the poll record across restarts. Its 32-byte message
+secret is private. [Upstream poll format and vote derivation](https://github.com/tulir/whatsmeow/blob/f9f3b1a41006e943fb35f90a72958c2415ec9a9c/msgsecret.go)
+
+Use `ExWapp.edit_message/5` and `ExWapp.revoke_message/4` for messages sent
+by this account. A group administrator can supply the original sender as
+`:participant` to revoke their message. Incoming changes are delivered as typed events referring to
+the original message ID. `ExWapp.send_album/4` sends the album parent followed
+by its image and video children. Each received child carries its parent ID in
+`content.album_id`. If a child fails, the result identifies the parent and
+the children already sent. Send a remaining image or video with
+`album_id: parent_id` to continue the existing album.
+
+`ExWapp.Groups` provides server-backed group creation, membership and role
+updates, subject and description changes, announcement and editing permissions,
+and leaving a group. Inspect individual participant results for server errors.

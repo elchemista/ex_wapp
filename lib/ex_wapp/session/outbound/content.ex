@@ -2,6 +2,7 @@ defmodule ExWapp.Session.Outbound.Content do
   @moduledoc false
 
   alias ExWapp.{Binary, Media, Message, Messages}
+  alias ExWapp.Message.Interactive
   alias ExWapp.Session.Worker.Outbound
   alias WAWebProtobufsE2E.Message, as: ProtoMessage
 
@@ -140,16 +141,31 @@ defmodule ExWapp.Session.Outbound.Content do
     end
   end
 
+  def validate(%Message{type: type, body: body})
+      when type in [:poll, :poll_vote, :edit, :revoke, :album],
+      do: Interactive.validate(type, body)
+
   def validate(%Message{type: :event}), do: {:error, {:invalid_content, :event}}
   def validate(%Message{type: type}), do: {:error, {:invalid_content, type}}
 
   @spec do_prepare(pid(), map(), Message.t()) :: prepared()
-  defp do_prepare(session_pid, state, %Message{type: type, body: source, opts: opts})
+  defp do_prepare(_pid, state, %Message{type: type, body: body, to: jid, opts: opts})
+       when type in [:poll, :poll_vote, :edit, :revoke, :album],
+       do: Interactive.prepare(type, body, jid, state, opts)
+
+  defp do_prepare(session_pid, state, %Message{type: type, to: jid, body: source, opts: opts})
        when type in [:image, :video, :sticker, :audio, :document] do
     opts = maybe_put_document_file_name(type, source, opts)
 
     with {:ok, upload} <- prepare_media_upload(session_pid, state, type, source, opts) do
-      {:ok, build_media_proto(type, upload, opts), media_send_options(type, upload, opts)}
+      proto =
+        Interactive.associate(
+          build_media_proto(type, upload, opts),
+          jid,
+          opts[:album_id]
+        )
+
+      {:ok, proto, media_send_options(type, upload, opts)}
     end
   end
 

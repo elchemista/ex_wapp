@@ -81,7 +81,6 @@ defmodule ExWapp.Proto.HistorySync do
           file_length: non_neg_integer() | nil
         }
 
-  @max_message_unwrap_depth 6
   @jid_like_payload_pattern ~r/^[0-9+:-]+@(?:s\.whatsapp\.net|g\.us|lid|hosted\.lid)$/
 
   @spec extract_from_message(binary()) ::
@@ -239,7 +238,7 @@ defmodule ExWapp.Proto.HistorySync do
   defp parse_web_message_info(%WebMessageInfo{} = web_message) do
     key = parse_message_key(web_message.key)
     timestamp = non_neg_or_nil(web_message.messageTimestamp)
-    text = extract_message_text(web_message.message, 0)
+    text = ContentDecoder.message_text(web_message.message, &valid_text_payload?/1)
 
     participant =
       first_non_empty([
@@ -279,46 +278,6 @@ defmodule ExWapp.Proto.HistorySync do
   end
 
   defp parse_message_key(_), do: %{remote_jid: nil, from_me: false, id: nil, participant: nil}
-
-  @spec extract_message_text(Message.t() | nil, non_neg_integer()) :: String.t() | nil
-  defp extract_message_text(_message, depth) when depth > @max_message_unwrap_depth, do: nil
-
-  defp extract_message_text(%Message{} = message, depth) do
-    extract_message_text_shallow(message) ||
-      Enum.find_value(wrapped_messages(message), fn wrapped ->
-        extract_message_text(wrapped, depth + 1)
-      end)
-  end
-
-  defp extract_message_text(_message, _depth), do: nil
-
-  defp extract_message_text_shallow(message) do
-    cond do
-      valid_text_payload?(message.conversation) ->
-        message.conversation
-
-      is_map(message.extendedTextMessage) and
-          valid_text_payload?(message.extendedTextMessage.text) ->
-        message.extendedTextMessage.text
-
-      true ->
-        nil
-    end
-  end
-
-  defp wrapped_messages(message) do
-    wrappers = [
-      message.deviceSentMessage,
-      message.viewOnceMessage,
-      message.ephemeralMessage,
-      message.documentWithCaptionMessage,
-      message.viewOnceMessageV2,
-      message.viewOnceMessageV2Extension,
-      message.lottieStickerMessage
-    ]
-
-    for %{message: %Message{} = wrapped} <- wrappers, do: wrapped
-  end
 
   defp valid_text_payload?(value) when is_binary(value) do
     trimmed = String.trim(value)

@@ -10,11 +10,25 @@ defmodule ExWapp.Message.Content do
   alias ExWapp.Media.Ref
 
   @type kind ::
-          :text | :media | :location | :contact | :event | :reaction | :protocol | :unsupported
+          :poll
+          | :poll_vote
+          | :edit
+          | :revoke
+          | :album
+          | :text
+          | :media
+          | :location
+          | :contact
+          | :event
+          | :reaction
+          | :protocol
+          | :unsupported
 
   @enforce_keys [:kind]
   defstruct [
     :kind,
+    :details,
+    :album_id,
     :text,
     :media,
     :media_type,
@@ -23,11 +37,14 @@ defmodule ExWapp.Message.Content do
     :event,
     :reaction,
     :protocol_payload,
+    spoiler?: false,
     diagnostics: %{}
   ]
 
   @type t :: %__MODULE__{
           kind: kind(),
+          details: map() | nil,
+          album_id: String.t() | nil,
           text: binary() | nil,
           media: Ref.t() | nil,
           media_type: atom() | nil,
@@ -36,6 +53,7 @@ defmodule ExWapp.Message.Content do
           event: map() | nil,
           reaction: map() | nil,
           protocol_payload: binary() | nil,
+          spoiler?: boolean(),
           diagnostics: map()
         }
 
@@ -45,6 +63,11 @@ defmodule ExWapp.Message.Content do
   @spec new(kind(), keyword()) :: t()
   def new(kind, attrs \\ [])
       when kind in [
+             :poll,
+             :poll_vote,
+             :edit,
+             :revoke,
+             :album,
              :text,
              :media,
              :location,
@@ -67,20 +90,27 @@ defmodule ExWapp.Message.Content do
   def from_legacy(message_data) when is_map(message_data) do
     diagnostics = legacy_diagnostics(message_data)
 
-    cond do
-      legacy_protocol?(message_data) ->
-        protocol_content(message_data, diagnostics)
+    content =
+      cond do
+        legacy_protocol?(message_data) ->
+          protocol_content(message_data, diagnostics)
 
-      legacy_unsupported?(message_data) ->
-        unsupported_content(message_data, diagnostics)
+        legacy_unsupported?(message_data) ->
+          unsupported_content(message_data, diagnostics)
 
-      match?(%Ref{}, Map.get(message_data, :media)) ->
-        media = Map.fetch!(message_data, :media)
-        media_content(message_data, media, diagnostics)
+        match?(%Ref{}, Map.get(message_data, :media)) ->
+          media = Map.fetch!(message_data, :media)
+          media_content(message_data, media, diagnostics)
 
-      true ->
-        structured_content(message_data, diagnostics)
-    end
+        true ->
+          structured_content(message_data, diagnostics)
+      end
+
+    %{
+      content
+      | spoiler?: Map.get(message_data, :spoiler?) == true,
+        album_id: Map.get(message_data, :album_id)
+    }
   end
 
   @spec legacy_protocol?(map()) :: boolean()
@@ -122,6 +152,10 @@ defmodule ExWapp.Message.Content do
   end
 
   @spec structured_content(map(), map()) :: t()
+  defp structured_content(%{content_type: type, details: details}, diagnostics)
+       when type in [:poll, :poll_vote, :edit, :revoke, :album],
+       do: new(type, details: details, diagnostics: diagnostics)
+
   defp structured_content(message_data, diagnostics) do
     cond do
       is_map(Map.get(message_data, :location)) ->
@@ -163,11 +197,26 @@ defmodule ExWapp.Message.Content do
   Converts canonical content to the existing message-map fields.
   """
   @spec to_legacy(t()) :: map()
-  def to_legacy(%__MODULE__{kind: :text} = content) do
+  def to_legacy(%__MODULE__{} = content) do
+    fields = legacy_fields(content)
+
+    fields =
+      if Map.get(content, :album_id),
+        do: Map.put(fields, :album_id, content.album_id),
+        else: fields
+
+    if Map.get(content, :spoiler?), do: Map.put(fields, :spoiler?, true), else: fields
+  end
+
+  defp legacy_fields(%__MODULE__{kind: type, details: details})
+       when type in [:poll, :poll_vote, :edit, :revoke, :album],
+       do: %{content_type: type, details: details, message_content_type: :user_message}
+
+  defp legacy_fields(%__MODULE__{kind: :text} = content) do
     %{text: content.text, message_content_type: :user_message}
   end
 
-  def to_legacy(%__MODULE__{kind: :media} = content) do
+  defp legacy_fields(%__MODULE__{kind: :media} = content) do
     %{
       text: content.text,
       media: content.media,
@@ -177,7 +226,7 @@ defmodule ExWapp.Message.Content do
     }
   end
 
-  def to_legacy(%__MODULE__{kind: :location} = content) do
+  defp legacy_fields(%__MODULE__{kind: :location} = content) do
     %{
       text: content.text,
       location: content.location,
@@ -186,7 +235,7 @@ defmodule ExWapp.Message.Content do
     }
   end
 
-  def to_legacy(%__MODULE__{kind: :contact} = content) do
+  defp legacy_fields(%__MODULE__{kind: :contact} = content) do
     %{
       text: content.text,
       contact: content.contact,
@@ -195,7 +244,7 @@ defmodule ExWapp.Message.Content do
     }
   end
 
-  def to_legacy(%__MODULE__{kind: :event} = content) do
+  defp legacy_fields(%__MODULE__{kind: :event} = content) do
     %{
       text: content.text,
       event: content.event,
@@ -204,7 +253,7 @@ defmodule ExWapp.Message.Content do
     }
   end
 
-  def to_legacy(%__MODULE__{kind: :reaction} = content) do
+  defp legacy_fields(%__MODULE__{kind: :reaction} = content) do
     %{
       text: nil,
       reaction: content.reaction,
@@ -213,7 +262,7 @@ defmodule ExWapp.Message.Content do
     }
   end
 
-  def to_legacy(%__MODULE__{kind: :protocol} = content) do
+  defp legacy_fields(%__MODULE__{kind: :protocol} = content) do
     %{
       text: content.text,
       message_content_type: :protocol,
@@ -221,7 +270,7 @@ defmodule ExWapp.Message.Content do
     }
   end
 
-  def to_legacy(%__MODULE__{kind: :unsupported} = content) do
+  defp legacy_fields(%__MODULE__{kind: :unsupported} = content) do
     %{
       text: content.text,
       message_content_type: :unsupported,

@@ -11,6 +11,7 @@ defmodule ExWapp.Message.Handler.Inbound.Publisher do
   alias ExWapp.{Chat, JID, Log}
   alias ExWapp.Message.Handler.Common
   alias ExWapp.Message.Handler.Inbound.Projection
+  alias ExWapp.Message.Interactive
 
   @type envelope :: %{
           required(:id) => term(),
@@ -30,6 +31,11 @@ defmodule ExWapp.Message.Handler.Inbound.Publisher do
   def publish(message_data, envelope, session, state) do
     message = build_public_message(message_data, envelope)
     chat_jid = canonical_chat_jid(envelope)
+    sender = envelope.participant || envelope.from
+
+    message =
+      Interactive.resolve_vote(message, Map.get(state, :store), chat_jid, sender)
+
     is_protocol = Map.get(message_data, :message_content_type) == :protocol
     suppress_message? = transient_encrypted_placeholder?(message_data)
 

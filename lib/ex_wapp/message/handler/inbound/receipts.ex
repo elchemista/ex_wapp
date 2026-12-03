@@ -273,7 +273,9 @@ defmodule ExWapp.Message.Handler.Inbound.Receipts do
   defp needs_retry_receipt?(_), do: false
 
   @spec needs_placeholder_resend_request?(map()) :: boolean()
-  defp needs_placeholder_resend_request?(%{placeholder_unavailable: true}), do: true
+  defp needs_placeholder_resend_request?(%{placeholder_unavailable: true} = message) do
+    Map.get(message, :unavailable_type) not in ["view_once", "sender_drop"]
+  end
 
   defp needs_placeholder_resend_request?(%{decrypt_status: {:error, reason}, encrypted: true}) do
     reason in [:no_ciphertext_candidates, :no_payload_candidates] or

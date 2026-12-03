@@ -97,6 +97,38 @@ defmodule ExWapp.Session.SendCoordinator do
     {Map.values(coordinator.operations), coordinator.iq_routes, new()}
   end
 
+  @spec max_concurrency(map()) :: pos_integer()
+  def max_concurrency(cfg), do: ExWapp.Config.get(cfg, [:send, :max_concurrency], 32)
+
+  @spec ensure_capacity(t(), map(), atom()) :: :ok | {:error, :send_workers_busy}
+  def ensure_capacity(coordinator, cfg, type) do
+    if operation_count(coordinator) >= max_concurrency(cfg) or
+         (type in [:image, :video, :sticker, :audio, :document, :media_download] and
+            media_slots_full?(coordinator.operations)),
+       do: {:error, :send_workers_busy},
+       else: :ok
+  end
+
+  defp media_slots_full?(operations) do
+    Enum.count_until(
+      operations,
+      fn
+        {_, %{label: {:send, type, _jid}}} ->
+          type in [:image, :video, :sticker, :audio, :document]
+
+        {_, %{label: "media_download"}} ->
+          true
+
+        {_, %{label: {:history_sync, _}}} ->
+          true
+
+        _ ->
+          false
+      end,
+      4
+    ) == 4
+  end
+
   @spec operation_count(t()) :: non_neg_integer()
   def operation_count(%__MODULE__{operations: operations}), do: map_size(operations)
 

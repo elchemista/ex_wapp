@@ -50,4 +50,17 @@ defmodule ExWapp.ConfigValidationBoundariesTest do
                Validator.validate(put_in(Config.defaults(), path, :invalid))
     end
   end
+
+  test "client version overrides accept string-keyed maps and reject incomplete versions" do
+    assert {:ok, config} =
+             Config.resolve(client_version: %{"primary" => 2, "secondary" => 3, "tertiary" => 4})
+
+    assert config.protocol.client_version == %{primary: 2, secondary: 3, tertiary: 4}
+
+    for bad <- ["2.3", "2.3.x", :unknown] do
+      assert {:error, {:invalid_runtime_config, _, _, _}} = Config.resolve(client_version: bad)
+    end
+
+    assert {:error, {:invalid_runtime_config, :opts_must_be_keyword}} = Config.resolve(%{})
+  end
 end

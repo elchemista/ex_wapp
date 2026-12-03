@@ -42,6 +42,21 @@ defmodule ExWapp.Message.Handler.Inbound.ContentTest do
     refute decoded.from_me
   end
 
+  test "decodes a group-mentioned spoiler and preserves its display flag" do
+    alias WAWebProtobufsE2E.FutureProofMessage
+
+    spoiler = %Message{
+      spoilerMessage: %FutureProofMessage{message: %Message{conversation: "score"}}
+    }
+
+    message = %Message{groupMentionedMessage: %FutureProofMessage{message: spoiler}}
+    {bytes, _size} = Message.encode!(message)
+    content = Content.decode_plaintext(IO.iodata_to_binary(bytes))
+    assert %{kind: :text, text: "score", spoiler?: true} = content
+    assert %{spoiler?: true} = ExWapp.Message.Content.to_legacy(content)
+    refute Content.decode_message(%Message{conversation: "ordinary"}, <<>>).spoiler?
+  end
+
   test "marks own-device fanout wrapped in DeviceSentMessage as from_me" do
     inner = Messages.build_text_proto("sent from my phone")
 
@@ -143,5 +158,28 @@ defmodule ExWapp.Message.Handler.Inbound.ContentTest do
         assert decoded.media.type == expected_media_type
       end
     end)
+  end
+
+  test "unrecognized and malformed decrypted payloads keep diagnostics and envelope identity" do
+    for plaintext <- [<<10, 255>>, <<>>] do
+      result =
+        Content.decode_decrypted(%{
+          plaintext: plaintext,
+          message_data: %{id: "id"},
+          sender_key_distribution_count: 0,
+          updated_sessions: SessionStore.new(),
+          sender_jid: "123@lid",
+          payload: %{enc_type: "msg"},
+          enc_type: "msg"
+        })
+
+      assert %{
+               from_me: false,
+               id: "id",
+               content: %{kind: :unsupported, diagnostics: %{plaintext_size: size}}
+             } = result
+
+      assert size == byte_size(plaintext)
+    end
   end
 end

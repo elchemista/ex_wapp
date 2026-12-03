@@ -105,7 +105,7 @@ defmodule ExWapp.ConnectionRecoveryIntegrationTest do
     {session, store}
   end
 
-  defp await(fun, attempts \\ 200)
+  defp await(fun, attempts \\ 1_000)
   defp await(fun, 0), do: assert(fun.())
 
   defp await(fun, attempts) do

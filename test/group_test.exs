@@ -199,4 +199,28 @@ defmodule ExWapp.Session.Outbound.GroupTest do
              ]
            } = node
   end
+
+  test "group info distinguishes missing membership from a rejected or unrelated IQ" do
+    jid = "123@g.us"
+
+    response = %Binary.Node{
+      tag: "iq",
+      attrs: %{"type" => "result"},
+      content: [%Binary.Node{tag: "meta"}]
+    }
+
+    assert {:error, :missing_group_node} = Group.parse_info_response(response, jid)
+
+    assert {:error, :empty_group_participants} =
+             Group.parse_info_response(%{response | content: [%Binary.Node{tag: "group"}]}, jid)
+
+    rejected = %{response | attrs: %{"type" => "error"}}
+    assert {:error, {:group_info_error, ^rejected}} = Group.parse_info_response(rejected, jid)
+
+    assert {:error, :invalid_group_info_response} =
+             Group.parse_info_response(%Binary.Node{tag: "ack"}, jid)
+
+    assert {:error, :missing_keys} =
+             Group.finalize_sessions_result({:error, :missing_keys}, %{}, [])
+  end
 end
