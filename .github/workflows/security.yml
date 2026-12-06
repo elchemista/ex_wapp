@@ -17,5 +17,7 @@ jobs:
         with:
           otp-version: "29.x"
           elixir-version: "1.20.x"
+      - name: Fetch locked dependencies
+        run: mix deps.get --check-locked
       - name: Audit locked Hex releases against current advisories
         run: mix hex.audit --check-unused-ignores
