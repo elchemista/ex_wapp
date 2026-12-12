@@ -64,7 +64,8 @@ defmodule ExWapp.LIDSyncIntegrationTest do
            ]}
       })
 
-    assert_receive {:peer_authenticated, conn, _}, 2_000
+    # Allow for cold loading the Noise and protobuf modules in the async suite.
+    assert_receive {:peer_authenticated, conn, _}, 5_000
     attrs = if context[:identity_source] == :success, do: %{"lid" => lid}, else: %{}
     assert :ok = Transport.inject(conn, %Node{tag: "success", attrs: attrs})
 

@@ -40,6 +40,25 @@ defmodule ExWapp.RuntimeHardeningTest do
            }
   end
 
+  test "application and session version components merge before shorthand overrides" do
+    previous = Application.fetch_env(:ex_wapp, :runtime)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, config} -> Application.put_env(:ex_wapp, :runtime, config)
+        :error -> Application.delete_env(:ex_wapp, :runtime)
+      end
+    end)
+
+    version = %{"primary" => 3, "secondary" => 4, "tertiary" => 5}
+    Application.put_env(:ex_wapp, :runtime, protocol: [client_version: version])
+    opts = [runtime: [protocol: [client_version: %{"tertiary" => 6}]]]
+    assert {:ok, config} = Config.resolve(opts)
+    assert config.protocol.client_version == %{primary: 3, secondary: 4, tertiary: 6}
+    assert {:ok, config} = Config.resolve([wa_version: "7.8.9"] ++ opts)
+    assert config.protocol.client_version == %{primary: 7, secondary: 8, tertiary: 9}
+  end
+
   test "config resolve allows wa_version alias override" do
     {:ok, cfg} = Config.resolve(wa_version: "2.3000.1033516464")
 

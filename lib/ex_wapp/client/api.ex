@@ -11,6 +11,7 @@ defmodule ExWapp.Client.API do
   require Logger
 
   alias ExWapp.{Chat, Client, Error, Event, Log, Message, Messages}
+  alias ExWapp.Store.MessageCursor
 
   @type client_error :: {:error, Error.t(), Client.t()}
   @type message_result :: {:ok, Client.t(), String.t()} | client_error()
@@ -274,15 +275,19 @@ defmodule ExWapp.Client.API do
   @spec get_call(Client.t(), String.t()) :: read_result(ExWapp.Call.t())
   def get_call(%Client{} = client, call_id), do: client_read(client, :get_call, [call_id])
 
+  @doc "Finds a locally retained message by chat and ID."
+  @spec get_message(Client.t(), String.t(), String.t()) :: read_result(Chat.message() | nil)
+  def get_message(%Client{} = client, jid, id), do: client_read(client, :get_message, [jid, id])
+
   @doc """
   Gets locally retained messages for a chat through the configured transport.
 
-  The `:limit` option accepts a non-negative integer or `:all`; `:offset`
-  skips messages from the newest-first result.
+  The `:cursor` option resumes after a message or `{timestamp, id}`.
+  The transport applies `:offset` and `:limit` after the cursor.
   """
   @spec get_messages(Client.t(), String.t(), keyword()) :: read_result([Chat.message()])
   def get_messages(%Client{} = client, jid, opts \\ []),
-    do: client_read(client, :get_messages, [jid, opts])
+    do: read_history(client, :get_messages, jid, opts)
 
   @doc """
   Builds a lazy stream over locally retained messages.
@@ -292,7 +297,7 @@ defmodule ExWapp.Client.API do
   """
   @spec stream_messages(Client.t(), String.t(), keyword()) :: read_result(Enumerable.t())
   def stream_messages(%Client{} = client, jid, opts \\ []),
-    do: client_read(client, :stream_messages, [jid, opts])
+    do: read_history(client, :stream_messages, jid, opts)
 
   @doc """
   Returns a lazy stream over every locally retained message.
@@ -301,6 +306,14 @@ defmodule ExWapp.Client.API do
   def all_messages(%Client{} = client, jid, opts \\ []) do
     opts = opts |> Keyword.put_new(:order, :oldest_first) |> Keyword.put_new(:limit, :all)
     stream_messages(client, jid, opts)
+  end
+
+  defp read_history(client, operation, jid, opts) do
+    case MessageCursor.normalize(opts[:cursor]) do
+      :invalid -> client_error(client, operation, :validation, :invalid_cursor)
+      nil -> client_read(client, operation, [jid, opts])
+      cursor -> client_read(client, operation, [jid, Keyword.put(opts, :cursor, cursor)])
+    end
   end
 
   @doc """

@@ -57,6 +57,44 @@ defmodule ExWapp.Message.Handler.Inbound.ContentTest do
     refute Content.decode_message(%Message{conversation: "ordinary"}, <<>>).spoiler?
   end
 
+  test "unwraps bot forwards and invocations without losing media, spoilers or the wrapper type" do
+    alias WAWebProtobufsE2E.{FutureProofMessage, ImageMessage}
+    alias ExWapp.Message.Content, as: MessageContent
+
+    image = %Message{imageMessage: %ImageMessage{caption: "preview", directPath: "/media"}}
+    spoiler = %Message{spoilerMessage: %FutureProofMessage{message: image}}
+
+    for {wrapper, flag, other} <- [
+          {:botForwardedMessage, :bot_forwarded?, :bot_invoke?},
+          {:botInvokeMessage, :bot_invoke?, :bot_forwarded?}
+        ] do
+      message = struct!(Message, [{wrapper, %FutureProofMessage{message: spoiler}}])
+      {bytes, _size} = Message.encode!(message)
+      content = Content.decode_plaintext(IO.iodata_to_binary(bytes))
+
+      assert %{kind: :media, text: "preview", media: %{direct_path: "/media"}, spoiler?: true} =
+               content
+
+      assert Map.fetch!(content, flag)
+      refute Map.fetch!(content, other)
+
+      legacy = MessageContent.to_legacy(content)
+      assert Map.fetch!(legacy, flag)
+      refute Map.has_key?(legacy, other)
+      assert Map.fetch!(MessageContent.from_legacy(legacy), flag)
+    end
+  end
+
+  test "empty bot wrappers do not mark ordinary text as a bot message" do
+    message = %Message{
+      conversation: "hello",
+      botForwardedMessage: %WAWebProtobufsE2E.FutureProofMessage{}
+    }
+
+    assert %{kind: :text, text: "hello", bot_forwarded?: false, bot_invoke?: false} =
+             Content.decode_message(message, <<>>)
+  end
+
   test "marks own-device fanout wrapped in DeviceSentMessage as from_me" do
     inner = Messages.build_text_proto("sent from my phone")
 

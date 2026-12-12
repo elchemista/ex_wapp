@@ -198,4 +198,32 @@ defmodule ExWapp.ConnectionPeerTest do
   end
 
   defp normalize_node(node), do: node |> Binary.encode!() |> Binary.decode!()
+
+  test "a headerless WebSocket batch resumes decoding after an invalid authenticated node" do
+    peer = Peer.new()
+
+    initial =
+      WebSocket.new(ExWapp.new(store: Store.Memory),
+        noise: [certificate_verifier: Peer.verifier(peer)]
+      )
+
+    assert {:ok, state} = WebSocket.handle_connect(nil, initial)
+    assert_receive {:send_raw_frame, hello}
+    assert {:error, :not_connected} = WebSocket.encode_payload(state, "early")
+    {response, peer} = Peer.hello(peer, Peer.unframe(hello))
+
+    assert {:reply, {:binary, finish}, state} =
+             WebSocket.handle_frame({:binary, Frame.encode(response)}, state)
+
+    {keys, _} = Peer.finish(peer, Peer.unframe(finish))
+    valid = %Node{tag: "ack", attrs: %{"id" => "later"}}
+
+    batch =
+      Frame.encode(Peer.encrypt(keys.write, 0, <<>>)) <>
+        Frame.encode(Peer.encrypt(keys.write, 1, Binary.encode!(valid)))
+
+    assert {:ok, _} = WebSocket.handle_frame({:binary, batch}, state)
+    assert_receive {:ex_wapp_transport, {:error, {:decode_failed, _}}}
+    assert_receive {:ex_wapp_transport, {:node, ^valid}}
+  end
 end

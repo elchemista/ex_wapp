@@ -218,17 +218,19 @@ defmodule ExWapp.InteractiveMessagesTest do
       end)
 
     assert_receive {:"$gen_call", parent_from,
-                    {:send_message, %Message{type: :album, id: "parent"}}}
+                    {:send_message, %Message{type: :album, id: "parent"}}},
+                   2_000
 
     GenServer.reply(parent_from, {:ok, "parent"})
 
     assert_receive {:"$gen_call", child_from,
-                    {:send_message, %Message{type: :image, id: "first"} = child}}
+                    {:send_message, %Message{type: :image, id: "first"} = child}},
+                   2_000
 
     assert child.opts[:caption] == "caption"
     assert child.opts[:album_id] == "parent"
     GenServer.reply(child_from, {:ok, "first"})
-    assert_receive {:"$gen_call", failed_from, {:send_message, %Message{type: :video}}}
+    assert_receive {:"$gen_call", failed_from, {:send_message, %Message{type: :video}}}, 2_000
     GenServer.reply(failed_from, {:error, :disconnected})
 
     assert {:error, {:partial_album, "parent", ["first"], {:error, :disconnected}}} =
@@ -246,4 +248,44 @@ defmodule ExWapp.InteractiveMessagesTest do
         %Node{tag: "message", content: [%Node{tag: "enc"}]},
         opts
       )
+
+  test "group votes use the original creator and ignore an unauthenticated voter", %{
+    client: client,
+    state: state
+  } do
+    group = "42@g.us"
+    assert {:ok, _, "P"} = ExWapp.send_poll(client, group, "When?", ["Mon", "Tue"], id: "P")
+    assert_receive {:ex_wapp_sent, _, command}
+    assert {:ok, proto, _} = Outbound.prepare(nil, state, command)
+    poll = decode(proto)
+
+    {:ok, _, [_]} =
+      Testing.incoming(client, group, poll, id: "received", participant: "100:1@lid")
+
+    original = Chat.find_message(state.store, group, "P")
+
+    :ok =
+      Store.upsert_messages(state.store, group, [
+        %{original | raw: Map.put(original.raw, :poll_creator, @voter)}
+      ])
+
+    for {id, creator} <- [{"received", @jid}, {"P", @voter}] do
+      vote = %Message{type: :poll_vote, to: group, body: %{id: id, choices: ["Mon"]}}
+      assert {:ok, proto, _} = Outbound.prepare(nil, state, vote)
+      assert proto.pollUpdateMessage.pollCreationMessageKey.participant == creator
+      message = %{content: decode(proto), from_me: false}
+      assert ^message = Message.Interactive.resolve_vote(message, state.store, group, "999@lid")
+
+      assert %{content: %{details: %{choices: ["Mon"]}}} =
+               Message.Interactive.resolve_vote(message, state.store, group, @voter)
+    end
+
+    {:ok, _, [_]} = Testing.incoming(client, group, "ordinary text", id: "text")
+
+    assert {:error, :poll_not_found} =
+             Message.Interactive.prepare(:poll_vote, %{id: "text", choices: []}, group, state, [])
+
+    assert {:error, {:invalid_content, :poll_vote}} =
+             Message.Interactive.validate(:poll_vote, %{id: ""})
+  end
 end

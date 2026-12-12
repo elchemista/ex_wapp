@@ -184,4 +184,25 @@ defmodule ExWapp.GroupManagementTest do
     {bad, _} = peer(%Node{tag: "ack"})
     assert {:error, :invalid_group_response} = Groups.leave(bad, @group)
   end
+
+  test "missing and plain description bodies are supported even without participants" do
+    body = %Node{tag: "body", content: "Team info"}
+    description = %Node{tag: "description", content: [body]}
+
+    for {content, expected} <- [{nil, nil}, {[description], "Team info"}] do
+      group = %Node{tag: "group", attrs: %{"id" => @group}, content: content}
+      {pid, _} = peer(%Node{tag: "iq", attrs: %{"type" => "result"}, content: [group]})
+      assert {:ok, %{description: ^expected, participants: []}} = Groups.info(pid, @group)
+    end
+  end
+
+  test "queries propagate disconnection and a dead session during participant lookup" do
+    pid = start_supervised!({ExWapp.Session.Worker, [store: Store.Memory, reconnect: false]})
+    assert {:error, {:not_connected, :idle}} = Groups.info(pid, @group)
+    stop_supervised!(ExWapp.Session.Worker)
+    assert {:error, {:group_session_closed, _}} = Groups.info(pid, @group)
+
+    assert {:error, {:group_session_closed, _}} =
+             Groups.update_participants(pid, @group, :add, [@member])
+  end
 end

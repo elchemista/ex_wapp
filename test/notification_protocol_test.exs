@@ -201,4 +201,41 @@ defmodule ExWapp.NotificationProtocolTest do
     assert {:ok, ^state, [{:send_node, %Node{tag: "ack"}}]} =
              MessageHandler.handle_node(node, self(), state)
   end
+
+  test "an unavailable token store still acknowledges the notification and can recover" do
+    store = ExWapp.Test.FaultStore.new()
+    state = %{store: store}
+    jid = "123@lid"
+
+    token = %Node{
+      tag: "token",
+      attrs: %{"type" => "trusted_contact", "t" => "42"},
+      content: "value"
+    }
+
+    node = notification("privacy_token", "n", jid, [%Node{tag: "tokens", content: [token]}])
+    ExWapp.Test.FaultStore.arm(store, :update, :raise)
+
+    for content <- [node.content, nil, node.content] do
+      assert {:ok, ^state, [{:send_node, %Node{tag: "ack"}}]} =
+               MessageHandler.handle_node(%{node | content: content}, self(), state)
+    end
+
+    assert Store.get(store, :tctokens)[jid].token == "value"
+  end
+
+  test "nested contacts are normalized and unrelated device data is ignored" do
+    state = %{store: Store.Memory.new()}
+    jid = "123@lid"
+    contact = %Node{tag: "contact", attrs: %{"jid" => jid}}
+    node = notification("contacts", "id", jid, [%Node{tag: "list", content: [contact]}])
+
+    assert {:ok, ^state, [_, {:contacts_changed, %{jids: [^jid]}}]} =
+             MessageHandler.handle_node(node, self(), state)
+
+    devices = notification("devices", "id", jid, ["extension", contact])
+
+    assert {:ok, ^state, [{:send_node, %Node{tag: "ack"}}]} =
+             MessageHandler.handle_node(devices, self(), state)
+  end
 end

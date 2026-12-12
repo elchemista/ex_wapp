@@ -1,7 +1,7 @@
 defmodule ExWapp.MixProject do
   use Mix.Project
 
-  @version "0.1.8"
+  @version "0.1.9"
   @author "Yuriy Zhar"
   @source_url "https://github.com/elchemista/ex_wapp"
   @author_url "https://github.com/elchemista"
@@ -43,7 +43,7 @@ defmodule ExWapp.MixProject do
       # Generated wire modules call Protox encoders/decoders at runtime.
       {:protox, "~> 2.1.0"},
       {:phoenix_pubsub, "~> 2.4.1"},
-      {:websockex, "~> 0.5.1"},
+      {:websockex, "~> 0.5.2"},
       {:credo, "~> 1.7.19", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4.9", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40.5", only: :dev, runtime: false}
@@ -68,7 +68,7 @@ defmodule ExWapp.MixProject do
         "GitHub" => @source_url,
         "Documentation" => "https://hexdocs.pm/ex_wapp",
         "Changelog" => "#{@source_url}/blob/v#{@version}/CHANGELOG.md",
-        "Demo" => "https://github.com/elchemista/demo_ex_wapp/tree/ex-wapp-0.1.6-suite",
+        "Demo" => "https://github.com/elchemista/demo_ex_wapp",
         "Issue tracker" => @issues_url
       }
     ]
@@ -130,7 +130,7 @@ defmodule ExWapp.MixProject do
   defp test_coverage do
     [
       ignore_modules: [~r/^W[A-Z]/],
-      summary: [threshold: 94]
+      summary: [threshold: 95]
     ]
   end
 end

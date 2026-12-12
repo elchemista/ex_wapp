@@ -63,4 +63,18 @@ defmodule ExWapp.ConfigValidationBoundariesTest do
 
     assert {:error, {:invalid_runtime_config, :opts_must_be_keyword}} = Config.resolve(%{})
   end
+
+  test "client version components must fit the unsigned 32-bit wire fields" do
+    assert {:ok, _} = Config.resolve(client_version: "2.3000.4294967295")
+
+    for {part, opts} <- [
+          {:primary, [client_version: {4_294_967_296, 3000, 1}]},
+          {:secondary, [wa_version: "2.4294967296.1"]},
+          {:tertiary, [runtime: [protocol: [client_version: %{tertiary: 4_294_967_296}]]]}
+        ] do
+      assert {:error,
+              {:invalid_runtime_config, [:protocol, :client_version, ^part], 4_294_967_296,
+               :expected_positive_uint32}} = Config.resolve(opts)
+    end
+  end
 end

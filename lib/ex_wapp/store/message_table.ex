@@ -12,6 +12,8 @@ defmodule ExWapp.Store.MessageTable do
   implement the message callbacks directly with a database cursor.
   """
 
+  alias ExWapp.Store.MessageCursor
+
   @max_timestamp 18_446_744_073_709_551_615
   # Unbounded by default: how much history is worth keeping is the host's call,
   # not this module's, and a library that silently forgets a caller's data is
@@ -178,8 +180,9 @@ defmodule ExWapp.Store.MessageTable do
   Returns a lazy stream over messages for one chat.
 
   The table is not read until the stream is enumerated. Supported options are
-  :order, :offset, and :limit. The default stream is newest first and
-  unbounded.
+  :order, :cursor, :offset, and :limit. A cursor resumes exclusively after
+  the given message or {timestamp, id} in the requested order. The default
+  stream is newest first and unbounded.
   """
   @spec stream(t(), String.t(), keyword()) :: Enumerable.t()
   def stream(%__MODULE__{} = message_store, jid, opts \\ []) when is_binary(jid) do
@@ -187,18 +190,20 @@ defmodule ExWapp.Store.MessageTable do
     offset = normalize_offset(Keyword.get(opts, :offset, 0))
     limit = normalize_limit(Keyword.get(opts, :limit, :all))
 
-    message_store
-    |> resource_stream(jid, order, offset, limit)
+    cursor = start_key(jid, order, MessageCursor.normalize(opts[:cursor]))
+
+    Stream.resource(
+      fn -> {cursor, offset, limit} end,
+      &next_stream_item(message_store.table, jid, order, &1),
+      fn _state -> :ok end
+    )
     |> Stream.map(& &1)
   end
 
-  defp resource_stream(message_store, jid, order, offset, limit) do
-    Stream.resource(
-      fn -> %{cursor: nil, skip: offset, remaining: limit} end,
-      &next_stream_item(message_store, jid, order, &1),
-      fn _state -> :ok end
-    )
-  end
+  defp start_key(jid, :oldest_first, nil), do: {jid, -1, ""}
+  defp start_key(jid, :newest_first, nil), do: {jid, @max_timestamp + 1, ""}
+  defp start_key(jid, _order, {timestamp, id}), do: {jid, timestamp, id}
+  defp start_key(_jid, _order, :invalid), do: :invalid
 
   @doc """
   Materializes a requested message page.
@@ -498,21 +503,13 @@ defmodule ExWapp.Store.MessageTable do
     end
   end
 
-  defp next_stream_item(_message_store, _jid, _order, %{remaining: 0} = state),
-    do: {:halt, state}
+  defp next_stream_item(_table, _jid, _order, {_, _, 0} = state), do: {:halt, state}
+  defp next_stream_item(_table, _jid, _order, {:invalid, _, _} = state), do: {:halt, state}
 
-  defp next_stream_item(message_store, jid, order, state) do
-    case next_lookup(message_store.table, jid, order, state.cursor) do
-      {{^jid, _timestamp, _id} = key, [{object_key, _message}]}
-      when object_key == key and state.skip > 0 ->
-        next_stream_item(message_store, jid, order, %{
-          state
-          | cursor: key,
-            skip: state.skip - 1
-        })
-
+  defp next_stream_item(table, jid, order, {cursor, skip, remaining} = state) do
+    case next_lookup(table, jid, order, cursor, skip) do
       {{^jid, _timestamp, _id} = key, [{object_key, message}]} when object_key == key ->
-        {[message], %{state | cursor: key, remaining: decrement_remaining(state.remaining)}}
+        {[message], {key, 0, decrement_remaining(remaining)}}
 
       _end_or_next_chat ->
         {:halt, state}
@@ -521,14 +518,19 @@ defmodule ExWapp.Store.MessageTable do
     ArgumentError -> {:halt, state}
   end
 
-  defp next_lookup(table, jid, :oldest_first, nil),
-    do: :ets.next_lookup(table, {jid, -1, ""})
+  defp next_lookup(table, _jid, :oldest_first, cursor, 0), do: :ets.next_lookup(table, cursor)
+  defp next_lookup(table, _jid, :newest_first, cursor, 0), do: :ets.prev_lookup(table, cursor)
 
-  defp next_lookup(table, jid, :newest_first, nil),
-    do: :ets.prev_lookup(table, {jid, @max_timestamp + 1, ""})
+  # Walk only keys for an offset. Looking up each skipped row decompresses
+  # its payload and copies it onto the reader's heap.
+  defp next_lookup(table, jid, order, cursor, skip) do
+    key = if order == :oldest_first, do: :ets.next(table, cursor), else: :ets.prev(table, cursor)
 
-  defp next_lookup(table, _jid, :oldest_first, cursor), do: :ets.next_lookup(table, cursor)
-  defp next_lookup(table, _jid, :newest_first, cursor), do: :ets.prev_lookup(table, cursor)
+    case key do
+      {^jid, _, _} -> next_lookup(table, jid, order, key, skip - 1)
+      _ -> :end_of_chat
+    end
+  end
 
   defp mark_dirty(%{dirty_table: nil}, _jid, _id), do: :ok
   defp mark_dirty(%{dirty_table: table}, jid, id), do: :ets.insert(table, {{jid, id}})

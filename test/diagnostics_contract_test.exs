@@ -99,6 +99,11 @@ defmodule ExWapp.DiagnosticsContractTest do
                Config.client_version_status(Config.default_client_version(), far_future)
     end
 
+    test "a clock behind the verification date cannot produce a negative age" do
+      assert {:ok, 0} =
+               Config.client_version_status(Config.default_client_version(), ~D[2000-01-01])
+    end
+
     test "a caller-supplied version is never judged" do
       # The library has no basis for an opinion about a version it did not ship.
       supplied = %{primary: 2, secondary: 3000, tertiary: 1_043_423_438}

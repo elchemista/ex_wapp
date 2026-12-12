@@ -103,7 +103,7 @@ defmodule ExWapp.LiveFlowTest do
                    replace_existing: false,
                    store_path: ctx.path,
                    qr_path: ctx.qr,
-                   sync_wait_ms: 0
+                   sync_wait_ms: 1
                  )
 
         assert result.session == ctx.session
@@ -373,5 +373,24 @@ defmodule ExWapp.LiveFlowTest do
 
     assert {:error, {:not_connected, :syncing}} =
              Live.send_message(ctx.session, "1555@s.whatsapp.net", ["hello", " world"])
+  end
+
+  test "replacing a supervised session releases its store and respects another session's lock",
+       ctx do
+    other = ctx.id <> "-other"
+    {:ok, pid} = Sessions.start_session(other, store: ExWapp.Store.Memory, reconnect: false)
+    on_exit(fn -> Sessions.stop_session(other) end)
+    count = Sessions.count_sessions()
+
+    capture_io(fn ->
+      assert {:error, {:store_path_in_use, _, owner}} =
+               Live.run_session(other, store_path: ctx.path, qr_path: ctx.qr)
+
+      assert owner == ctx.id
+    end)
+
+    refute Process.alive?(pid)
+    assert Sessions.count_sessions() == count - 1
+    assert {:ok, ctx.session} == Sessions.get_session(ctx.id)
   end
 end

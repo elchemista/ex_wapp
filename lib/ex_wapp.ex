@@ -328,6 +328,18 @@ defmodule ExWapp do
   def get_chat(session, jid), do: Chat.get(session, jid)
 
   @doc """
+  Finds one retained message by chat and ID without loading a history page.
+
+  Returns `{:ok, nil}` when the message is absent. The built-in session
+  and testing transports use a local index and work offline.
+
+      {:ok, message} = ExWapp.get_message(client, jid, message_id)
+  """
+  @spec get_message(Client.t(), String.t(), String.t()) ::
+          {:ok, Chat.message() | nil} | {:error, Error.t(), Client.t()}
+  def get_message(%Client{} = client, jid, id), do: Client.API.get_message(client, jid, id)
+
+  @doc """
   Gets locally retained messages for a chat, newest first.
 
   With a high-level client this returns `{:ok, messages}` (or a structured
@@ -336,7 +348,10 @@ defmodule ExWapp do
   ## Options
 
     * `:limit` - Maximum messages to return (default: 50), or `:all`
-    * `:offset` - Number of messages to skip (default: 0)
+    * `:order` - `:newest_first` (default) or `:oldest_first`
+    * `:cursor` - Resume after a message or `{timestamp, id}` in the same order.
+      The cursor message can have been deleted. Omit it for the first page.
+    * `:offset` - Number of messages to skip after the cursor (default: 0)
 
   `limit: :all` reads every message retained locally for that chat. It does
   not trigger an on-demand download of older WhatsApp history.
@@ -344,6 +359,7 @@ defmodule ExWapp do
   ## Examples
 
       {:ok, recent} = ExWapp.get_messages(client, jid, limit: 20)
+      {:ok, older} = ExWapp.get_messages(client, jid, limit: 20, cursor: List.last(recent))
       all_local = ExWapp.get_messages(session, jid, limit: :all)
   """
   @spec get_messages(Client.t() | GenServer.server(), String.t(), keyword()) ::
@@ -363,7 +379,8 @@ defmodule ExWapp do
   ## Options
 
     * `:order` - `:oldest_first` (default) or `:newest_first`
-    * `:offset` - Number of records to skip (default: 0)
+    * `:cursor` - Resume after a message or `{timestamp, id}` in this order
+    * `:offset` - Number of records to skip after the cursor (default: 0)
     * `:limit` - Optional maximum; defaults to `:all`
 
   This stream represents local history and does not request older messages

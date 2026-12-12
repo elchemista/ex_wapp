@@ -98,24 +98,19 @@ defmodule ExWapp.Session.Outbound.Direct do
       |> JIDUtils.normalize_target_list()
       |> Enum.reject(&current_device_target?(&1, own_device_id))
 
-    all_target_device_jids =
-      JIDUtils.normalize_target_list(
-        recipient_devices ++
-          recipient_cached_devices ++ own_target_candidates ++ own_cached_devices
-      )
-      |> Enum.reject(&current_device_target?(&1, own_device_id))
-
     all_participant_devices =
       JIDUtils.normalize_target_list(
         all_usync_devices ++ recipient_cached_devices ++ own_target_candidates
       )
 
+    lid_mapping = Account.load_lid_mapping(state.store)
+
     devices_needing_prekeys =
       devices_needing_prekeys(
         state.runtime_cfg,
-        state.store,
+        lid_mapping,
         signal_sessions,
-        all_target_device_jids,
+        all_device_jids,
         own_targets_needing_prekeys(
           own_target_candidates,
           own_cached_devices,
@@ -124,18 +119,19 @@ defmodule ExWapp.Session.Outbound.Direct do
         now_ms
       )
 
-    devices_needing_prekeys =
-      maybe_expand_recipient_identity_targets(
-        devices_needing_prekeys,
-        recipient_devices,
-        self_chat?
-      )
+    # Request keys for the Signal identities, including the individual fallback.
+    # Keep the original device hints for the chat and its encrypted participants.
+    prekey_targets =
+      devices_needing_prekeys
+      |> maybe_expand_recipient_identity_targets(recipient_devices, self_chat?)
+      |> Enum.map(&prekey_jid(&1, lid_mapping))
+      |> Enum.uniq()
 
     {updated_sessions, prekey_bundles} =
       Prekeys.fetch_direct(
-        devices_needing_prekeys,
+        prekey_targets,
         signal_sessions,
-        recipient_base_jid,
+        prekey_jid(recipient_base_jid, lid_mapping),
         fetch_many_fun,
         fetch_one_fun
       )
@@ -396,9 +392,21 @@ defmodule ExWapp.Session.Outbound.Direct do
     end)
   end
 
+  @spec prekey_jid(String.t(), map()) :: String.t()
+  defp prekey_jid(jid, lid_mapping) do
+    signal_jid = JIDUtils.resolve_signal_encryption_jid(jid, lid_mapping)
+
+    if signal_jid != jid and JIDUtils.lid_jid?(signal_jid) and
+         JIDUtils.map_to_preferred_family(signal_jid, jid, lid_mapping) == jid do
+      signal_jid
+    else
+      jid
+    end
+  end
+
   @spec devices_needing_prekeys(
           map(),
-          term(),
+          map(),
           SessionStore.t(),
           [term()],
           [term()],
@@ -406,7 +414,7 @@ defmodule ExWapp.Session.Outbound.Direct do
         ) :: [String.t()]
   defp devices_needing_prekeys(
          runtime_cfg,
-         store,
+         lid_mapping,
          signal_sessions,
          all_device_jids,
          own_device_jids,
@@ -423,7 +431,7 @@ defmodule ExWapp.Session.Outbound.Direct do
       signal_sessions,
       all_device_jids,
       own_device_jids,
-      Account.load_lid_mapping(store),
+      lid_mapping,
       session_max_age_ms,
       now_ms
     )

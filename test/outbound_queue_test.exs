@@ -102,6 +102,25 @@ defmodule ExWapp.Session.OutboundQueueTest do
     refute_received {:sent, _}
   end
 
+  test "a dead transport cannot take the backlog down with it", ctx do
+    queue = start_queue()
+    node = message_node("pending")
+    :ok = OutboundQueue.enqueue_node(queue, node)
+    :ok = OutboundQueue.restart_stream(queue)
+
+    {:ok, dead_conn} = Agent.start(fn -> {self(), :ok} end)
+    :ok = Agent.stop(dead_conn)
+    :ok = OutboundQueue.set_conn(queue, dead_conn)
+    assert_receive {:outbound_error, {:send_node, ^node}, :transport_exit}, 1_000
+    assert :sys.get_state(queue).queue_size == 2
+
+    :ok = OutboundQueue.set_conn(queue, ctx.conn)
+    assert_receive {:sent, {:node, ^node}}, 1_000
+    assert_receive {:sent, :restart}, 1_000
+    assert :sys.get_state(queue).queue_size == 0
+    refute_received {:sent, _}
+  end
+
   for mode <- [:error, :raise], command <- [:node, :restart] do
     @mode mode
     @command command
@@ -149,4 +168,25 @@ defmodule ExWapp.Session.OutboundQueueTest do
   end
 
   defp message_node(id), do: %Node{tag: "message", attrs: %{"id" => id}}
+
+  test "queued commands from cast callers preserve priority across a stream restart", ctx do
+    alias ExWapp.Session.Worker.NodeHandler
+    queue = start_queue()
+    first = message_node("first")
+    ack = %Node{tag: "ack", attrs: %{"id" => "ack"}}
+    GenServer.cast(queue, {:enqueue, {:send_node, first}})
+    assert :ok = NodeHandler.safe_handle_action(:restart_stream, %{outbound_queue: queue})
+    GenServer.cast(queue, {:enqueue_priority, {:send_node, ack}})
+    assert :sys.get_state(queue).queue_size == 3
+    OutboundQueue.set_conn(queue, ctx.conn)
+
+    sent =
+      for _ <- 1..3 do
+        assert_receive {:sent, item}
+        item
+      end
+
+    assert sent == [{:node, ack}, {:node, first}, :restart]
+    assert :sys.get_state(queue).queue_size == 0
+  end
 end

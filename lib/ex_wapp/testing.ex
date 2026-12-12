@@ -109,6 +109,10 @@ defmodule ExWapp.Testing do
   def receive_message(%{status: status}, _, _), do: {:error, {:not_connected, status}}
 
   @impl true
+  def get_message(client, jid, id), do: {:ok, Chat.find_message(client.store, jid, id)}
+  @impl true
+  def stream_messages(client, jid, opts), do: {:ok, Chat.stream_messages(client.store, jid, opts)}
+  @impl true
   def get_messages(client, jid, opts), do: {:ok, Chat.messages(client.store, jid, opts)}
   @impl true
   def list_chats(client), do: {:ok, Chat.list(client.store)}

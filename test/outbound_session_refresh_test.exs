@@ -85,8 +85,8 @@ defmodule ExWapp.OutboundSessionRefreshTest do
     refute_received {:message_send, _}
   end
 
-  test "recipient prekey refresh expands to all discovered recipient devices when one is stale" do
-    local_jid = "11111111111@s.whatsapp.net"
+  test "refresh includes a new recipient device even when it shares our device number" do
+    local_jid = "11111111111:91@s.whatsapp.net"
     recipient_base_jid = "22222222222@s.whatsapp.net"
     recipient_linked_jid = "22222222222:91@s.whatsapp.net"
 
@@ -116,11 +116,16 @@ defmodule ExWapp.OutboundSessionRefreshTest do
              Outbound.send_text_worker(session_pid, state, recipient_base_jid, "hello")
 
     assert_receive {:prekey_request, requested_jids}
+    assert_received {:usync_query, _}
+    refute_received {:usync_query, _}
 
     assert Enum.sort(requested_jids) ==
              Enum.sort([recipient_base_jid, recipient_linked_jid])
 
-    assert_receive {:message_send, %Binary.Node{tag: "message"}}
+    assert_receive {:message_send, %Binary.Node{tag: "message"} = node}
+
+    assert Enum.sort(encrypted_participant_targets(node)) ==
+             Enum.sort([recipient_base_jid, recipient_linked_jid])
   end
 
   test "healthy single-device recipient reuses the existing session without a prekey refresh" do
@@ -225,6 +230,63 @@ defmodule ExWapp.OutboundSessionRefreshTest do
 
     assert attrs["type"] == "event"
     assert List.last(content) == meta
+  end
+
+  test "a phone chat requests prekeys for the mapped Signal devices and keeps its chat key" do
+    assert_mapped_fanout(:phone)
+  end
+
+  test "a synced LID chat keeps all remote devices and our other device in the same family" do
+    assert_mapped_fanout(:lid)
+  end
+
+  defp assert_mapped_fanout(family) do
+    pn = "15550001111@s.whatsapp.net"
+    lid = "70000001111@lid"
+    linked = "70000001111:26@lid"
+    own_pn = "15550002222@s.whatsapp.net"
+    own_lid = "70000002222@lid"
+    own_device = "70000002222:13@lid"
+
+    %{store: store} = build_local_store("15550002222:13@s.whatsapp.net", own_device)
+
+    :ok =
+      ExWapp.Store.put(store, :lid_mapping, %{
+        {:pn_to_lid, pn} => lid,
+        {:lid_to_pn, lid} => pn,
+        {:pn_to_lid, own_pn} => own_lid,
+        {:lid_to_pn, own_lid} => own_pn
+      })
+
+    expected = [lid, linked, own_lid]
+
+    participants =
+      case family do
+        :lid -> expected
+        :phone -> [pn, "15550001111:26@s.whatsapp.net", own_pn]
+      end
+
+    [destination | _] = participants
+
+    conn =
+      start_fake_conn(self(), %{
+        device_map: %{lid => [lid, linked], own_lid => [own_lid, own_device]},
+        prekey_bundles: Map.new(expected, &{&1, build_remote_bundle(&1)}),
+        reject_phone_prekeys: true,
+        route_via_session: true
+      })
+
+    session = start_connected_session(store, conn, SessionStore.new())
+    assert {:ok, id} = Session.send_text(session, destination, "hello")
+    assert_receive {:prekey_request, ^expected}
+    refute_received {:prekey_request, _}
+
+    assert_receive {:message_send,
+                    %Binary.Node{attrs: %{"to" => ^destination, "id" => ^id}} = node}
+
+    assert Enum.sort(encrypted_participant_targets(node)) == Enum.sort(participants)
+    assert %{id: ^id} = ExWapp.Store.find_message(store, destination, id)
+    refute_received {:message_send, _}
   end
 
   test "consecutive encrypted DMs keep every unconfirmed recipient device in the fanout" do
@@ -971,7 +1033,20 @@ defmodule ExWapp.OutboundSessionRefreshTest do
         requested_jids = extract_query_jids(node)
         send(owner, {:prekey_request, requested_jids})
 
-        response = build_prekey_response(id, responses.prekey_bundles, requested_jids)
+        response =
+          if Map.get(responses, :reject_phone_prekeys, false) and
+               Enum.any?(requested_jids, &String.ends_with?(&1, "@s.whatsapp.net")) do
+            %Binary.Node{
+              tag: "iq",
+              attrs: %{"id" => id, "type" => "error"},
+              content: [
+                %Binary.Node{tag: "error", attrs: %{"code" => "400", "text" => "bad-request"}}
+              ]
+            }
+          else
+            build_prekey_response(id, responses.prekey_bundles, requested_jids)
+          end
+
         deliver_iq_response(caller, id, response, responses)
 
         fake_conn_loop(owner, responses)

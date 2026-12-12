@@ -190,6 +190,10 @@ defmodule ExWapp.Client.Transport.Session do
   def get_call(%Client{} = client, call_id), do: ExWapp.Call.get(client.store, call_id)
 
   @impl true
+  def get_message(%Client{} = client, jid, id),
+    do: {:ok, ExWapp.Chat.find_message(client.store, jid, id)}
+
+  @impl true
   def get_messages(%Client{} = client, jid, opts),
     do: {:ok, ExWapp.Chat.messages(client.store, jid, opts)}
 

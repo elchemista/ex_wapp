@@ -92,6 +92,11 @@ defmodule ExWapp.StoreCompatibilityTest do
     assert [%{id: "a"}] =
              Store.list_messages(reopened, jid, order: :oldest_first, offset: 1, limit: 1)
 
+    assert [%{id: "a"}] =
+             Store.list_messages(reopened, jid, order: :oldest_first, cursor: {2, "b"})
+
+    assert [%{id: "b"}] = Store.list_messages(reopened, jid, cursor: %{timestamp: 3, id: "a"})
+    assert [] = Store.list_messages(reopened, jid, cursor: :invalid)
     assert [] = Store.list_messages(reopened, jid, limit: 0)
     assert length(Store.list_messages(reopened, jid, offset: -1, limit: :invalid)) == 2
     assert {^jid, %{id: "a"}} = Store.find_message_by_id(reopened, "a")
@@ -193,5 +198,35 @@ defmodule ExWapp.StoreCompatibilityTest do
     assert :ok = Repository.delete(store, "+1555@whatsapp.net")
     assert nil == Repository.get(store, "1555@s.whatsapp.net")
     assert length(Repository.list(store)) == 2
+  end
+
+  test "reading a legacy chat moves embedded messages to the history index only once", %{
+    store: store
+  } do
+    alias ExWapp.Chat
+    jid = "123@lid"
+    message = %{id: "old", timestamp: 7, text: "legacy"}
+    chat = Chat.new_chat(jid) |> Map.put(:messages, [message])
+    :ok = Store.put(store, :chats, %{jid => chat})
+    assert {:ok, %Chat{} = migrated} = Chat.get(store, jid)
+    refute Map.has_key?(migrated, :messages)
+    refute Map.has_key?(Store.get(store, :chats)[jid], :messages)
+    assert %{text: "legacy"} = Chat.find_message(store, jid, "old")
+    :ok = Chat.delete_messages(store, jid, ["old"])
+    assert [^migrated] = Chat.list(store)
+    assert [] == Chat.messages(store, jid)
+  end
+
+  test "an empty merge repairs invalid chat metadata and preserves an existing timestamp", %{
+    store: store
+  } do
+    alias ExWapp.Chat
+    jid = "123@lid"
+    :ok = Store.put(store, :chats, %{jid => :missing})
+    :ok = Chat.merge_messages(store, jid, [])
+    assert {:ok, %Chat{jid: ^jid}} = Chat.get(store, jid)
+    :ok = Chat.merge_messages(store, jid, [%{id: "new", timestamp: 100}])
+    :ok = Chat.merge_messages(store, jid, [])
+    assert {:ok, %{last_message_timestamp: 100}} = Chat.get(store, jid)
   end
 end

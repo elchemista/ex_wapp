@@ -147,4 +147,13 @@ defmodule ExWapp.Session.Outbound.CommandTest do
 
     GenServer.stop(session)
   end
+
+  test "invalid commands are rejected before scheduling, and retries keep their original ID" do
+    assert {:error, :invalid_message} = Command.prepare(%{})
+    message = Message.text("123@lid", "hi")
+    assert {:error, :invalid_message_body} = Command.prepare(%{message | body: nil})
+
+    assert {:ok, %Message{id: "original"}} =
+             Command.prepare(%{message | id: nil, opts: [retry_message_id: "original"]})
+  end
 end

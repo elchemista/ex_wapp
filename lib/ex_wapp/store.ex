@@ -71,6 +71,7 @@ defmodule ExWapp.Store do
   require Logger
   alias ExWapp.Log
   alias ExWapp.Signal.SessionStore
+  alias ExWapp.Store.MessageCursor
 
   @type data :: map()
   @type t :: struct()
@@ -686,16 +687,19 @@ defmodule ExWapp.Store do
   end
 
   defp fallback_resource_stream(store, jid, opts) do
+    cursor = MessageCursor.normalize(opts[:cursor])
+    order = message_order(opts)
+    offset = valid_offset(opts)
+    limit = Keyword.get(opts, :limit, :all)
+
     Stream.resource(
       fn ->
-        messages =
-          store
-          |> fallback_messages_for(jid)
-          |> Enum.sort_by(&message_sort_key/1, message_order(opts))
-          |> Enum.drop(valid_offset(opts))
-          |> take_messages(Keyword.get(opts, :limit, :all))
-
-        messages
+        store
+        |> fallback_messages_for(jid)
+        |> after_cursor(cursor, order)
+        |> Enum.sort_by(&message_sort_key/1, order)
+        |> Enum.drop(offset)
+        |> take_messages(limit)
       end,
       fn
         [] -> {:halt, []}
@@ -704,6 +708,13 @@ defmodule ExWapp.Store do
       fn _messages -> :ok end
     )
   end
+
+  defp after_cursor(messages, nil, _order), do: messages
+  defp after_cursor(_messages, :invalid, _order), do: []
+  defp after_cursor(messages, key, :asc), do: Enum.filter(messages, &(message_sort_key(&1) > key))
+
+  defp after_cursor(messages, key, :desc),
+    do: Enum.filter(messages, &(message_sort_key(&1) < key))
 
   defp fallback_upsert_messages(store, jid, messages) do
     merged =

@@ -9,10 +9,58 @@ Application developers should not build against the modules described here.
 The only supported application boundary is the `ExWapp` facade operating on a
 `%ExWapp.Client{}`.
 
+## Upstream review for ExWapp 0.1.9
+
+ExWapp advertises `2.3000.1058754347` during registration and login. On
+2026-12-12 both [WhatsApp Web](https://web.whatsapp.com/) and its
+[service worker](https://web.whatsapp.com/sw.js) reported `client_revision`
+`1058754347`. This follows [whatsmeow's GetLatestVersion](https://github.com/tulir/whatsmeow/blob/c9d56b97bb4c442a549805dc8421e097ad3f72f5/update.go).
+Its [compiled default](https://github.com/tulir/whatsmeow/blob/c9d56b97bb4c442a549805dc8421e097ad3f72f5/store/clientpayload.go)
+was still `2.3000.1054751086`. ExWapp pins the reviewed Web version so
+connections require no extra HTTP request.
+
+The [upstream changes since 0.1.8](https://github.com/tulir/whatsmeow/compare/f9f3b1a41006e943fb35f90a72958c2415ec9a9c...c9d56b97bb4c442a549805dc8421e097ad3f72f5)
+add support for unwrapping bot forwards and sending metadata-only Facebook
+messages. ExWapp now reads bot forwards and invocations through the same
+decoder for live messages and history. The Facebook send path is outside
+ExWapp's scope. The token dictionary is unchanged and Protox 2.1.0 reproduced
+all 798 checked-in modules.
+
+Run `scripts/update_wa_protos.sh` to refresh from upstream `main`. To reproduce
+the reviewed snapshot, pin the commit when running the updater.
+
+```bash
+UPSTREAM_REF=c9d56b97bb4c442a549805dc8421e097ad3f72f5 scripts/update_wa_protos.sh
+```
+
+The updater refuses to overwrite tracked changes in the upstream checkout.
+`SKIP_FETCH=1` uses that checkout directly. The updater runs E2E, media,
+history, sync-action and snapshot wire tests. Run the full suite and
+maintained-code coverage afterward. Live pairing requires a WhatsApp account.
+
+## Weekly protocol check
+
+The **WhatsApp protocol check** workflow runs every Monday at 06:17 UTC and
+can also be started from the Actions tab. Run `python3 scripts/check_protocol.py`
+locally for the same report. The script checks two independent sources.
+
+- It compares whatsmeow's `main` with `REVIEWED` in the script. It monitors the
+  client payload, protobuf sources, binary token dictionary and selected
+  handlers. Review the linked diff and regenerate affected schemas before
+  advancing the commit.
+- It compares the service worker's live revision with the default in
+  `ExWapp.Config`. When they differ, confirm the revision on the WhatsApp Web
+  page, then update the default and its verification date together. Test
+  registration and login with `mix test test/noise_client_payload_test.exs`.
+
+Differences or a failed fetch make the job fail. The report shows whatsmeow's
+compiled version separately so a difference between the two upstream sources
+can be reviewed.
+
 ## Upstream review for ExWapp 0.1.8
 
 On 2026-12-03, whatsmeow still advertised `2.3000.1054751086` for the
-handshake. ExWapp keeps this default aligned with its schema source. The live
+handshake. ExWapp 0.1.8 used that default. The live
 WhatsApp Web service worker reported client revision `1057109637` on the same
 day. [Pinned client payload](https://github.com/tulir/whatsmeow/blob/f9f3b1a41006e943fb35f90a72958c2415ec9a9c/store/clientpayload.go) · [WhatsApp Web service worker](https://web.whatsapp.com/sw.js)
 
@@ -21,37 +69,6 @@ The upstream protobuf definitions and binary token dictionary match the
 The intervening upstream changes relevant to this patch cover unavailable
 message requests, wrapped message content and plaintext media hashes.
 [Upstream changes since 0.1.7](https://github.com/tulir/whatsmeow/compare/19d61352436f3aeb21ad2cf93c2e3599ac409415...f9f3b1a41006e943fb35f90a72958c2415ec9a9c)
-
-To refresh from upstream `main`, run `scripts/update_wa_protos.sh`. To reproduce
-this snapshot, run:
-
-```bash
-UPSTREAM_REF=f9f3b1a41006e943fb35f90a72958c2415ec9a9c scripts/update_wa_protos.sh
-```
-
-The updater preserves local upstream edits by refusing to overwrite a dirty
-tracked checkout. `SKIP_FETCH=1` uses the current checkout directly. Compare
-`tmp/whatsmeow_upstream/store/clientpayload.go` with `ExWapp.Config`, then update
-the verification date. The updater runs E2E, media, history, sync-action and
-snapshot wire tests. Run the full suite and maintained-code coverage afterward.
-Live pairing requires validation against a WhatsApp account.
-
-## Weekly protocol check
-
-The **WhatsApp protocol check** workflow runs every Monday at 06:17 UTC and
-can also be started from the Actions tab. It compares whatsmeow's `main`
-with the reviewed commit in `scripts/check_protocol.py` and compares its
-advertised client version with `ExWapp.Config`. It checks protobuf sources,
-the binary token dictionary and selected Go handlers for messages, media,
-pairing, group operations and app state. The job separately checks the live WhatsApp Web service-worker revision against
-`REVIEWED_WEB_REVISION`. On December 3 a later check observed `1057118016`;
-whatsmeow still advertised `2.3000.1054751086` for the handshake. The job summary lists changed paths
-and links to the upstream comparison. Differences or a failed fetch make the
-job fail.
-
-Run `python3 scripts/check_protocol.py` locally for the same report. After
-reviewing a change, regenerate affected schemas, verify the client version
-and wire tests, and advance `REVIEWED` in the script to the reviewed commit.
 
 ## Upstream snapshot in ExWapp 0.1.7
 

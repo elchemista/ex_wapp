@@ -33,11 +33,12 @@ class ProtocolComparisonTest(unittest.TestCase):
         self.worker.write_text('{"client_revision":123}')
         self.addCleanup(patch.stopall)
         patch.object(protocol, "REVIEWED", self.git("rev-parse", "HEAD")).start()
-        patch.object(protocol, "REVIEWED_WEB_REVISION", "123").start()
         patch.object(protocol, "ROOT", self.repo.parent).start()
-        config = protocol.ROOT / "lib" / "ex_wapp" / "config.ex"
-        config.parent.mkdir(parents=True)
-        config.write_text("@default_client_version %{primary: 2, secondary: 3000, tertiary: 100}")
+        self.config = protocol.ROOT / "lib" / "ex_wapp" / "config.ex"
+        self.config.parent.mkdir(parents=True)
+        self.config.write_text(
+            "@default_client_version %{primary: 2, secondary: 3000, tertiary: 1_23}"
+        )
 
     def git(self, *args):
         return subprocess.check_output(["git", "-C", self.repo, *args], text=True).strip()
@@ -47,25 +48,35 @@ class ProtocolComparisonTest(unittest.TestCase):
         self.git("commit", "--quiet", "-m", "fixture")
 
     def check(self):
-        with redirect_stdout(io.StringIO()):
+        self.report = io.StringIO()
+        with redirect_stdout(self.report):
             return protocol.check(str(self.repo), self.worker)
 
-    def test_equal_snapshots_and_unrelated_changes_pass(self):
+    def test_reviewed_snapshot_can_have_an_older_default_than_whatsapp_web(self):
         self.assertEqual(self.check(), 0)
         (self.repo / "README.md").write_text("documentation")
         self.commit()
         self.worker.write_text(r'\"client_revision\": 123')
         self.assertEqual(self.check(), 0)
 
+    def test_matching_whatsmeow_alone_is_insufficient(self):
+        self.config.write_text("@default_client_version %{primary: 2, secondary: 3000, tertiary: 100}")
+        self.assertEqual(self.check(), 1)
+
     def test_proto_changes_and_live_web_drift_are_detected_independently(self):
         self.worker.write_text('{"client_revision":124}')
         self.assertEqual(self.check(), 1)
+        self.assertIn("2.3000.124", self.report.getvalue())
+        self.assertIn("@default_client_version", self.report.getvalue())
+        self.assertNotIn("UPSTREAM_REF=", self.report.getvalue())
         self.worker.write_text('{"client_revision":123}')
         proto = self.repo / "proto" / "waTest" / "test.proto"
         proto.parent.mkdir(parents=True)
         proto.write_text('syntax = "proto2";')
         self.commit()
         self.assertEqual(self.check(), 1)
+        self.assertIn(f"UPSTREAM_REF={self.git('rev-parse', 'HEAD')}", self.report.getvalue())
+        self.assertNotIn("@default_client_version", self.report.getvalue())
 
     def test_upstream_version_changes_and_unreadable_sources(self):
         self.payload.write_text("var waVersion = WAVersionContainer{2, 3000, 101}")

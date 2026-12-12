@@ -343,4 +343,27 @@ defmodule ExWapp.Message.Handler.Inbound.SyncTest do
     assert Store.get(state.store, :lid_mapping, %{}) == %{}
     assert %{} = Sync.apply_history_sync(parsed, nil, %{}, jid, "no-store")
   end
+
+  test "replaying a history chunk repairs failed mapping and privacy token writes" do
+    alias ExWapp.Test.FaultStore
+    store = FaultStore.new()
+    state = %{store: store}
+    jid = "1555@s.whatsapp.net"
+    lid = "123@lid"
+    chunk = %{sync_type: :RECENT, conversations: [], lid_mappings: [{lid, jid}]}
+    FaultStore.arm(store, :update, :raise)
+    assert ^state = Sync.apply_history_sync(chunk, nil, state, jid, "aliases")
+    assert Store.get(store, :lid_mapping, %{}) == %{}
+    assert ^state = Sync.apply_history_sync(chunk, nil, state, jid, "aliases")
+    assert Store.get(store, :lid_mapping)[{:pn_to_lid, jid}] == lid
+
+    # A mapping-only row has no chat metadata to upsert.
+    row = %{pn_jid: jid, tc_token: "token", tc_token_timestamp: System.system_time(:second)}
+    chunk = %{chunk | conversations: [row], lid_mappings: []}
+    FaultStore.arm(store, :update, :raise)
+    assert ^state = Sync.apply_history_sync(chunk, nil, state, jid, "tokens")
+    assert Store.get(store, :tctokens, %{}) == %{}
+    assert ^state = Sync.apply_history_sync(chunk, nil, state, jid, "tokens")
+    assert Store.get(store, :tctokens)[lid].token == "token"
+  end
 end

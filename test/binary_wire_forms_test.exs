@@ -307,4 +307,39 @@ defmodule ExWapp.BinaryWireFormsTest do
   defp random_chars(alphabet, max) do
     for _ <- 1..:rand.uniform(max), into: "", do: <<Enum.random(alphabet)>>
   end
+
+  test "malformed node headers, attribute keys and packed values fail with a format error" do
+    for {message, bytes} <- [
+          {"node tag is nil", frame(1, <<0>>)},
+          {"empty list", frame(0, raw_string("iq"))},
+          {"attribute key must be string", frame(3, raw_string("iq") <> <<0, 0>>)},
+          {"invalid nibble", frame(1, <<Token.nibble8(), 1, 0xC0>>)},
+          {"invalid single byte token", frame(1, <<240>>)},
+          {"unexpected FB JID server", frame(1, <<Token.fb_jid(), 1, 0, 1, 1>>)},
+          {"unexpected interop server", frame(1, <<Token.interop_jid(), 1, 0, 1, 0, 2, 1>>)}
+        ] do
+      assert {:error, %Binary.Error{} = error} = Binary.decode(bytes)
+      assert Exception.message(error) =~ message
+    end
+  end
+
+  test "the negotiated dictionary maps every double token and rejects invalid indexes" do
+    assert Token.dict_version() in 0..255
+
+    for {dictionary, index} <- Enum.with_index(Token.double_byte_tokens()) do
+      for {token, code} <- Enum.with_index(dictionary) do
+        assert {:ok, ^token} = Token.get_double_token(index, code)
+      end
+
+      assert :error = Token.get_double_token(index, length(dictionary))
+    end
+
+    assert :error = Token.get_double_token(4, 0)
+  end
+
+  test "node content refuses mixed children and unsupported payload types" do
+    for content <- [[%Node{tag: "entry"}, "stray"], {:unknown, 42}] do
+      assert {:error, %Binary.Error{}} = Binary.encode(%Node{tag: "iq", content: content})
+    end
+  end
 end

@@ -41,15 +41,13 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
   """
   @spec apply_media_from_message(map(), Message.t()) :: map()
   def apply_media_from_message(message_data, %Message{} = message) do
-    fields = apply_supported_content(message_data, message)
-    parent = find_in_message(message, &Interactive.album_parent/1, 0)
-    fields = if parent, do: Map.put(fields, :album_id, parent), else: fields
-    if spoiler?(message), do: Map.put(fields, :spoiler?, true), else: fields
+    {content, metadata} = collect_content(message, {nil, %{}}, 0)
+    message_data |> apply_supported_content(content) |> Map.merge(metadata)
   end
 
-  @spec apply_supported_content(map(), Message.t()) :: map()
-  defp apply_supported_content(message_data, message) do
-    case find_in_message(message, &extract_supported_content_shallow/1, 0) do
+  @spec apply_supported_content(map(), map() | nil) :: map()
+  defp apply_supported_content(message_data, content) do
+    case content do
       %{kind: :media, type: type, ref: ref, caption: caption} ->
         message_data
         |> Map.put(:media, ref)
@@ -164,7 +162,7 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
 
   defp find_in_message(message, extract, depth) do
     extract.(message) ||
-      Enum.find_value(wrapped_messages(message), fn wrapped ->
+      Enum.find_value(wrapped_messages(message), fn {wrapped, _flag} ->
         find_in_message(wrapped, extract, depth + 1)
       end)
   end
@@ -236,23 +234,41 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
     end
   end
 
-  @spec wrapped_messages(Message.t()) :: [Message.t()]
+  @spec wrapped_messages(Message.t()) :: [{Message.t(), atom() | nil}]
   defp wrapped_messages(message) do
+    # Keep wrapper priority and its optional content flag together.
     wrappers = [
-      message.deviceSentMessage,
-      message.viewOnceMessage,
-      message.ephemeralMessage,
-      message.documentWithCaptionMessage,
-      message.viewOnceMessageV2,
-      message.viewOnceMessageV2Extension,
-      message.lottieStickerMessage,
-      message.spoilerMessage,
-      message.groupMentionedMessage,
-      message.pollCreationMessageV4,
-      message.audioStickerMessage
+      {message.deviceSentMessage, nil},
+      {message.botInvokeMessage, :bot_invoke?},
+      {message.viewOnceMessage, nil},
+      {message.ephemeralMessage, nil},
+      {message.documentWithCaptionMessage, nil},
+      {message.viewOnceMessageV2, nil},
+      {message.viewOnceMessageV2Extension, nil},
+      {message.lottieStickerMessage, nil},
+      {message.spoilerMessage, :spoiler?},
+      {message.botForwardedMessage, :bot_forwarded?},
+      {message.groupMentionedMessage, nil},
+      {message.pollCreationMessageV4, nil},
+      {message.audioStickerMessage, nil}
     ]
 
-    for %{message: %Message{} = wrapped} <- wrappers, do: wrapped
+    for {%{message: %Message{} = wrapped}, flag} <- wrappers, do: {wrapped, flag}
+  end
+
+  # Take the first supported content and album parent in wrapper order.
+  # Collect display flags during the same bounded traversal.
+  defp collect_content(_message, acc, depth) when depth > @max_message_decode_depth, do: acc
+
+  defp collect_content(message, {content, fields}, depth) do
+    content = content || extract_supported_content_shallow(message)
+    parent = Interactive.album_parent(message)
+    fields = if parent, do: Map.put_new(fields, :album_id, parent), else: fields
+
+    Enum.reduce(wrapped_messages(message), {content, fields}, fn {wrapped, flag}, {found, meta} ->
+      meta = if flag, do: Map.put(meta, flag, true), else: meta
+      collect_content(wrapped, {found, meta}, depth + 1)
+    end)
   end
 
   @spec build_media_ref(ExWapp.Media.media_type(), struct()) :: map()
@@ -477,11 +493,6 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoder do
       end,
       0
     )
-  end
-
-  @spec spoiler?(Message.t()) :: boolean()
-  defp spoiler?(message) do
-    find_in_message(message, &match?(%{message: %Message{}}, &1.spoilerMessage), 0) == true
   end
 
   @spec valid_text_payload?(binary() | nil) :: boolean()

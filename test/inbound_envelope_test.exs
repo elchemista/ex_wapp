@@ -133,4 +133,17 @@ defmodule ExWapp.Message.Handler.Inbound.EnvelopeTest do
     Envelope.persist_lid_mappings(state, %{"sender_pn" => lid}, pn, nil)
     assert Store.get(state.store, :lid_mapping)[{:pn_to_lid, pn}] == lid
   end
+
+  test "a failed alias write is isolated and can be replayed" do
+    store = ExWapp.Test.FaultStore.new()
+    state = %{store: store}
+    pn = "1555@s.whatsapp.net"
+    lid = "7000@lid"
+    attrs = %{"sender_lid" => lid, "sender_pn" => pn}
+    ExWapp.Test.FaultStore.arm(store, :update, :raise)
+    assert ^state = Envelope.persist_lid_mappings(state, attrs, lid, nil)
+    assert Store.get(store, :lid_mapping, %{}) == %{}
+    assert ^state = Envelope.persist_lid_mappings(state, attrs, lid, nil)
+    assert Store.get(store, :lid_mapping)[{:pn_to_lid, pn}] == lid
+  end
 end

@@ -38,6 +38,8 @@ defmodule ExWapp.Message.Content do
     :reaction,
     :protocol_payload,
     spoiler?: false,
+    bot_forwarded?: false,
+    bot_invoke?: false,
     diagnostics: %{}
   ]
 
@@ -54,6 +56,8 @@ defmodule ExWapp.Message.Content do
           reaction: map() | nil,
           protocol_payload: binary() | nil,
           spoiler?: boolean(),
+          bot_forwarded?: boolean(),
+          bot_invoke?: boolean(),
           diagnostics: map()
         }
 
@@ -106,10 +110,18 @@ defmodule ExWapp.Message.Content do
           structured_content(message_data, diagnostics)
       end
 
+    with_metadata(content, message_data)
+  end
+
+  @doc false
+  @spec with_metadata(t(), map()) :: t()
+  def with_metadata(%__MODULE__{} = content, fields) do
     %{
       content
-      | spoiler?: Map.get(message_data, :spoiler?) == true,
-        album_id: Map.get(message_data, :album_id)
+      | spoiler?: Map.get(fields, :spoiler?) == true,
+        bot_forwarded?: Map.get(fields, :bot_forwarded?) == true,
+        bot_invoke?: Map.get(fields, :bot_invoke?) == true,
+        album_id: Map.get(fields, :album_id)
     }
   end
 
@@ -205,7 +217,9 @@ defmodule ExWapp.Message.Content do
         do: Map.put(fields, :album_id, content.album_id),
         else: fields
 
-    if Map.get(content, :spoiler?), do: Map.put(fields, :spoiler?, true), else: fields
+    Enum.reduce([:spoiler?, :bot_forwarded?, :bot_invoke?], fields, fn flag, acc ->
+      if Map.get(content, flag), do: Map.put(acc, flag, true), else: acc
+    end)
   end
 
   defp legacy_fields(%__MODULE__{kind: type, details: details})
