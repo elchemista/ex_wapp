@@ -102,6 +102,25 @@ defmodule ExWapp.Session.OutboundQueueTest do
     refute_received {:sent, _}
   end
 
+  test "a dead transport cannot take the backlog down with it", ctx do
+    queue = start_queue()
+    node = message_node("pending")
+    :ok = OutboundQueue.enqueue_node(queue, node)
+    :ok = OutboundQueue.restart_stream(queue)
+
+    {:ok, dead_conn} = Agent.start(fn -> {self(), :ok} end)
+    :ok = Agent.stop(dead_conn)
+    :ok = OutboundQueue.set_conn(queue, dead_conn)
+    assert_receive {:outbound_error, {:send_node, ^node}, :transport_exit}, 1_000
+    assert :sys.get_state(queue).queue_size == 2
+
+    :ok = OutboundQueue.set_conn(queue, ctx.conn)
+    assert_receive {:sent, {:node, ^node}}, 1_000
+    assert_receive {:sent, :restart}, 1_000
+    assert :sys.get_state(queue).queue_size == 0
+    refute_received {:sent, _}
+  end
+
   for mode <- [:error, :raise], command <- [:node, :restart] do
     @mode mode
     @command command

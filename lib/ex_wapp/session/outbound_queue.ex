@@ -145,7 +145,8 @@ defmodule ExWapp.Session.OutboundQueue do
           {:error, reason} ->
             Logger.warning("[OUTBOUND] dispatch failed: #{Log.reason(reason)}")
             send(state.session, {:outbound_error, item, reason})
-            {%{state | queue: :queue.in_r(item, rest)}, 0}
+            # Keep the original queue, including the failed item at its head.
+            {state, 0}
         end
     end
   end
@@ -201,15 +202,16 @@ defmodule ExWapp.Session.OutboundQueue do
     }
   end
 
-  defp dispatch({:send_node, node}, %{transport: transport, conn: conn}) do
-    transport.send_node(conn, node)
+  defp dispatch(item, %{transport: transport, conn: conn}) do
+    case item do
+      {:send_node, node} -> transport.send_node(conn, node)
+      :restart_stream -> transport.restart_stream(conn)
+    end
   rescue
     e -> {:error, {:exception, e}}
-  end
-
-  defp dispatch(:restart_stream, %{transport: transport, conn: conn}) do
-    transport.restart_stream(conn)
-  rescue
-    e -> {:error, {:exception, e}}
+  catch
+    # A transport using GenServer.call can exit before clear_conn arrives.
+    # Its exit reason may contain the entire request, including message data.
+    :exit, _reason -> {:error, :transport_exit}
   end
 end

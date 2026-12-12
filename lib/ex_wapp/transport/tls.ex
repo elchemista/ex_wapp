@@ -10,8 +10,8 @@ defmodule ExWapp.Transport.TLS do
         [socket_options: @websocket_write_options]
 
       ssl_options ->
-        # WebSockex defaults to no peer verification. Supplying explicit SSL
-        # options also adds the hostname verification omitted by its shortcut.
+        # Explicit SSL options override WebSockex defaults, so include both
+        # certificate and hostname verification alongside the send timeout.
         [
           insecure: false,
           cacerts: Keyword.fetch!(ssl_options, :cacerts),

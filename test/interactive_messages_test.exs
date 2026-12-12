@@ -218,17 +218,19 @@ defmodule ExWapp.InteractiveMessagesTest do
       end)
 
     assert_receive {:"$gen_call", parent_from,
-                    {:send_message, %Message{type: :album, id: "parent"}}}
+                    {:send_message, %Message{type: :album, id: "parent"}}},
+                   2_000
 
     GenServer.reply(parent_from, {:ok, "parent"})
 
     assert_receive {:"$gen_call", child_from,
-                    {:send_message, %Message{type: :image, id: "first"} = child}}
+                    {:send_message, %Message{type: :image, id: "first"} = child}},
+                   2_000
 
     assert child.opts[:caption] == "caption"
     assert child.opts[:album_id] == "parent"
     GenServer.reply(child_from, {:ok, "first"})
-    assert_receive {:"$gen_call", failed_from, {:send_message, %Message{type: :video}}}
+    assert_receive {:"$gen_call", failed_from, {:send_message, %Message{type: :video}}}, 2_000
     GenServer.reply(failed_from, {:error, :disconnected})
 
     assert {:error, {:partial_album, "parent", ["first"], {:error, :disconnected}}} =

@@ -29,7 +29,8 @@ defmodule ExWapp.HistoryKeyIngestionTest do
     view_once = %Message{viewOnceMessage: %FutureProofMessage{message: inner}}
     spoiler = %Message{spoilerMessage: %FutureProofMessage{message: view_once}}
     mentioned = %Message{groupMentionedMessage: %FutureProofMessage{message: spoiler}}
-    wrapped = %Message{ephemeralMessage: %FutureProofMessage{message: mentioned}}
+    forwarded = %Message{botForwardedMessage: %FutureProofMessage{message: mentioned}}
+    wrapped = %Message{ephemeralMessage: %FutureProofMessage{message: forwarded}}
 
     too_deep =
       Enum.reduce(1..8, %Message{conversation: "too deep"}, fn _, message ->
@@ -69,7 +70,9 @@ defmodule ExWapp.HistoryKeyIngestionTest do
     assert {:ok, %{conversations: [conversation]}} =
              ExWapp.Proto.HistorySync.extract_from_message(payload)
 
-    assert [%{text: "wrapped text", id: nil, content: %{spoiler?: true}}] = conversation.messages
+    assert [%{text: "wrapped text", id: nil, content: %{spoiler?: true, bot_forwarded?: true}}] =
+             conversation.messages
+
     refute conversation.pinned
     store = Store.Memory.new()
     state = %{store: store}
@@ -78,7 +81,9 @@ defmodule ExWapp.HistoryKeyIngestionTest do
       assert ^state = ingest(payload, state, true)
     end
 
-    assert [%{text: "wrapped text", timestamp: 0, id: id}] = Chat.messages(store, @jid)
+    assert [%{text: "wrapped text", timestamp: 0, id: id, content: %{bot_forwarded?: true}}] =
+             Chat.messages(store, @jid)
+
     assert String.starts_with?(id, "history-sync-")
   end
 

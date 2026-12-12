@@ -92,6 +92,11 @@ defmodule ExWapp.StoreCompatibilityTest do
     assert [%{id: "a"}] =
              Store.list_messages(reopened, jid, order: :oldest_first, offset: 1, limit: 1)
 
+    assert [%{id: "a"}] =
+             Store.list_messages(reopened, jid, order: :oldest_first, cursor: {2, "b"})
+
+    assert [%{id: "b"}] = Store.list_messages(reopened, jid, cursor: %{timestamp: 3, id: "a"})
+    assert [] = Store.list_messages(reopened, jid, cursor: :invalid)
     assert [] = Store.list_messages(reopened, jid, limit: 0)
     assert length(Store.list_messages(reopened, jid, offset: -1, limit: :invalid)) == 2
     assert {^jid, %{id: "a"}} = Store.find_message_by_id(reopened, "a")

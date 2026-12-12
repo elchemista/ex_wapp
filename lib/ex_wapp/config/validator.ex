@@ -146,9 +146,9 @@ defmodule ExWapp.Config.Validator do
       fn -> ensure_boolean(cfg, [:protocol, :strict_mode]) end,
       fn -> ensure_one_of(cfg, [:protocol, :client_mode], [:web, :android]) end,
       fn -> ensure_boolean(cfg, [:protocol, :post_auth_digest_enabled]) end,
-      fn -> ensure_positive_integer(cfg, [:protocol, :client_version, :primary]) end,
-      fn -> ensure_positive_integer(cfg, [:protocol, :client_version, :secondary]) end,
-      fn -> ensure_positive_integer(cfg, [:protocol, :client_version, :tertiary]) end,
+      fn -> ensure_version_component(cfg, :primary) end,
+      fn -> ensure_version_component(cfg, :secondary) end,
+      fn -> ensure_version_component(cfg, :tertiary) end,
       fn -> ensure_binary(cfg, [:protocol, :pairing_device_props, :os]) end,
       fn -> ensure_non_neg_integer(cfg, [:protocol, :pairing_device_props, :platform_type]) end,
       fn -> ensure_boolean(cfg, [:protocol, :pairing_device_props, :require_full_sync]) end,
@@ -486,6 +486,20 @@ defmodule ExWapp.Config.Validator do
     case fetch(cfg, path) do
       value when is_integer(value) and value > 0 -> :ok
       value -> {:error, {:invalid_runtime_config, path, value, :expected_positive_integer}}
+    end
+  end
+
+  # Protox truncates larger values, which would make the registration hash
+  # disagree with the version in the encoded user agent.
+  defp ensure_version_component(cfg, part) do
+    path = [:protocol, :client_version, part]
+
+    case fetch(cfg, path) do
+      value when is_integer(value) and value > 0xFFFF_FFFF ->
+        {:error, {:invalid_runtime_config, path, value, :expected_positive_uint32}}
+
+      _ ->
+        ensure_positive_integer(cfg, path)
     end
   end
 

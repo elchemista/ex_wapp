@@ -9,6 +9,10 @@ defmodule ExWapp.Client.Transport do
   Production WhatsApp messaging should use `ExWapp.Client.Transport.Session`.
   A raw WebSocket alone cannot implement this contract safely because it lacks
   Signal sessions, device fanout, sender keys, retry, and synchronized state.
+
+  History reads receive `:cursor` as an exclusive `{timestamp, id}` sort key.
+  Apply it in the requested order before offset and limit. Adapters without
+  cursor support should return `{:error, :unsupported_operation}` for such reads.
   """
 
   alias ExWapp.{Call, Chat, Client, Contact, Media, Message}
@@ -38,6 +42,8 @@ defmodule ExWapp.Client.Transport do
   @callback get_chat(Client.t(), String.t()) :: {:ok, Chat.chat()} | {:error, term()}
   @callback list_calls(Client.t(), keyword()) :: {:ok, [Call.t()]} | {:error, term()}
   @callback get_call(Client.t(), String.t()) :: {:ok, Call.t()} | {:error, term()}
+  @callback get_message(Client.t(), String.t(), String.t()) ::
+              {:ok, Chat.message() | nil} | {:error, term()}
   @callback get_messages(Client.t(), String.t(), keyword()) ::
               {:ok, [Chat.message()]} | {:error, term()}
   @callback stream_messages(Client.t(), String.t(), keyword()) ::
@@ -61,6 +67,7 @@ defmodule ExWapp.Client.Transport do
                       get_chat: 2,
                       list_calls: 2,
                       get_call: 2,
+                      get_message: 3,
                       get_messages: 3,
                       stream_messages: 3,
                       delete_messages: 3,

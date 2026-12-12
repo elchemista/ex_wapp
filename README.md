@@ -49,7 +49,7 @@ Add ExWapp and the JSON implementation of your choice to your application:
 ```elixir
 def deps do
   [
-    {:ex_wapp, "~> 0.1.8"},
+    {:ex_wapp, "~> 0.1.9"},
     {:jason, "~> 1.4"}
   ]
 end
@@ -94,16 +94,15 @@ OTP's Ed25519 primitive agree for valid converted XEdDSA signatures, but expose
 differences for noncanonical signatures and malformed inputs. See the
 [dependency comparison](docs/design-decisions.md) before replacing it.
 
-The 0.1.8 dependency baseline was checked against Hex on 2026-12-03. All 17
-locked direct and transitive packages use their latest stable releases;
-pre-releases are excluded. Direct dependencies are:
+On 2026-12-12 all 17 locked dependencies for ExWapp 0.1.9 matched the latest
+stable releases on Hex. The table lists direct dependencies.
 
 | Package | Version | Scope |
 | --- | --- | --- |
 | `ed25519` | 1.5.2 | Runtime |
 | `protox` | 2.1.0 | Runtime |
 | `phoenix_pubsub` | 2.4.1 | Runtime |
-| `websockex` | 0.5.1 | Runtime |
+| `websockex` | 0.5.2 | Runtime |
 | `credo` | 1.7.19 | Development/test |
 | `dialyxir` | 1.4.9 | Development/test |
 | `ex_doc` | 0.40.5 | Development |
@@ -318,6 +317,32 @@ history
 `all_messages/2` return lazy streams backed by the configured store. These are
 local-history APIs; they do not request a complete remote account export.
 
+### Resume history or open a search result
+
+For the next page, pass the previous page's last message as `:cursor`.
+Stop when a page is empty. A cursor can also be stored as `{timestamp, id}`.
+The ID breaks ties within a second. The built-in stores seek directly to
+that position even if the original message has since been deleted.
+
+If your search index returns a chat JID and a message ID, open that part of
+the conversation with two small reads. The result is in chronological order.
+
+```elixir
+with {:ok, %{} = hit} <- ExWapp.get_message(client, jid, message_id),
+     {:ok, older} <- ExWapp.get_messages(client, jid, cursor: hit, limit: 10),
+     {:ok, newer} <- ExWapp.get_messages(client, jid, cursor: hit, order: :oldest_first, limit: 10) do
+  {:ok, Enum.reverse(older, [hit | newer])}
+end
+```
+
+`get_message/3` returns `{:ok, nil}` if the message is no longer retained.
+The cursor excludes the selected message in either direction. A stream defaults
+to `:oldest_first`, while a page defaults to `:newest_first`. Each read sees
+the current store. Custom transports and stores must support the cursor option
+to resume in this way.
+
+### History sync
+
 The built-in session automatically downloads encrypted history-sync blobs sent
 by the account's own devices, checks their integrity, decompresses them, and
 imports their supported records into the same store as inline history. Downloads
@@ -352,7 +377,10 @@ thumbnails or determine dimensions/duration. `gif_playback: true` sends an MP4
 with GIF-style playback. Incoming videos and stickers expose a
 `%ExWapp.Media.Ref{type: :video | :sticker}` that works with `download_media/3`.
 For live and imported messages, check `message.content.spoiler?` before displaying
-text, captions or media previews.
+text, captions or media previews. ExWapp also decodes messages wrapped in
+`botForwardedMessage` or `botInvokeMessage`. The corresponding flags are
+`content.bot_forwarded?` and `content.bot_invoke?`. For records stored by older
+versions, read new flags with `Map.get(content, :bot_forwarded?, false)`.
 
 Reactions arrive as messages with `content.kind == :reaction` and a `reaction`
 map containing `message_id`, `chat_jid`, `from_me`, `participant`, `text`, and
@@ -543,6 +571,15 @@ Disabling initial app-state sync can leave contacts and chat metadata
 incomplete. It is mainly useful for send-only or externally persisted
 integrations.
 
+### WhatsApp Web version
+
+ExWapp uses a [reviewed version](docs/protocol-reference.md#upstream-review-for-exwapp-0-1-9)
+for registration and login. Connecting requires no extra version lookup.
+To test a specific build, pass `client_version: "2.3000.1058754347"` to
+`ExWapp.new/1` or set `runtime.protocol.client_version`. Each of the three
+components must be an integer from 1 through 4,294,967,295. Remove the
+override to pick up future library defaults.
+
 ### Send safety and resource limits
 
 - A message ACK 429 starts the configured safety cool-off. ACK 401/403 suppresses
@@ -664,13 +701,17 @@ mix hex.build
 Pull requests and pushes to `main` run tests on Elixir 1.19/OTP 28 and Elixir
 1.20/OTP 29. Credo and Dialyzer run as separate required checks. A weekly
 [protocol check](docs/protocol-reference.md#weekly-protocol-check) compares
-whatsmeow with the reviewed snapshot.
+whatsmeow with the reviewed snapshot and the client version with WhatsApp Web.
 
 The coverage configuration excludes the generated `WA*` Protox modules. Those
 modules are validated by schema, wire-compatibility, and round-trip tests;
 including every generated line would measure the size of the protocol snapshot
 rather than the maintained ExWapp implementation. CI rejects maintained-code
 coverage below 94%.
+
+Run `mix run --no-start scripts/bench_history.exs` to compare a deep offset
+with a known cursor on the same synthetic chat. The script reports median
+read time and reader process memory immediately after the read.
 
 Every Monday the dependency freshness workflow resolves the latest releases
 allowed by `mix.exs` and runs the suite on both supported OTP versions. The daily
@@ -687,11 +728,11 @@ and recovery after failures. They run without a WhatsApp account. The HTTPS
 tests require `openssl` to generate a temporary certificate authority and server
 certificate; certificate verification remains enabled.
 
-### Publishing 0.1.8 to Hex
+### Publishing 0.1.9 to Hex
 
 The release version is defined in `mix.exs`. The installation example,
-changelog and documentation source links use version `0.1.8`.
-The Git tag `v0.1.8` must identify the source commit being published.
+changelog and documentation source links use version `0.1.9`.
+The Git tag `v0.1.9` must identify the source commit being published.
 After the checks above, maintainers can inspect the local package and perform
 a publish dry run before uploading the package and documentation:
 
@@ -704,7 +745,7 @@ mix hex.publish
 The package includes source, generated protocol modules, documentation,
 the supervised-session example and license. It excludes local dependencies,
 compiled output, tests, logs and account/session stores. The generated
-`ex_wapp-0.1.8.tar` is a local build artifact and is ignored by Git.
+`ex_wapp-0.1.9.tar` is a local build artifact and is ignored by Git.
 
 ## License
 

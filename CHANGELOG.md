@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.1.9 — 2026-12-12
+
+### Added
+
+- Look up a retained message with `ExWapp.get_message/3`. Resume local history
+  pages and streams with `cursor: message` or `cursor: {timestamp, id}` in
+  either order. The offline testing transport also supports streaming.
+
+### Changed
+
+- Seek directly to history cursors in both built-in stores. Offset reads now
+  skip ETS keys without decompressing and copying skipped message bodies.
+- Collect structured content, album IDs and wrapper flags in one traversal.
+- Update the default client version to `2.3000.1058754347`, verified on the
+  WhatsApp Web page and service worker. Check the live revision and the
+  whatsmeow snapshot independently in the weekly protocol report.
+- Review whatsmeow `c9d56b9`. All 798 regenerated Protox modules are unchanged.
+- Update WebSockex to 0.5.2.
+
+### Fixed
+
+- Keep queued commands in order when a transport call exits during reconnect.
+- Honor string-keyed client version maps in application and session settings.
+  Reject components larger than 32 bits before they can be truncated in the
+  handshake and invalidate the registration hash.
+- Decode text and media inside bot forwards and invocations in live messages
+  and imported history. Expose `content.bot_forwarded?` and `content.bot_invoke?`
+  alongside existing spoiler and album metadata.
+
 ## 0.1.8 — 2026-12-03
 
 ### Added

@@ -111,12 +111,7 @@ defmodule ExWapp.Message.Handler.Inbound.Content do
       :user_message ->
         fields = apply_media_fields(decoded)
         content = canonical_user_content(fields, decoded_text, fallback_text, diagnostics)
-
-        %{
-          content
-          | spoiler?: Map.get(fields, :spoiler?) == true,
-            album_id: Map.get(fields, :album_id)
-        }
+        MessageContent.with_metadata(content, fields)
     end
   end
 

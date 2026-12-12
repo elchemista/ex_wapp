@@ -4,17 +4,10 @@ defmodule ExWapp.Config do
   require Logger
   alias ExWapp.Config.Validator
 
-  @default_client_version %{primary: 2, secondary: 3000, tertiary: 1_054_751_086}
-
-  # WhatsApp expects a client version close to what its own web client reports,
-  # and this default only ages. It cannot expire on its own, so record when it
-  # was verified upstream and let `client_version_status/2` report its age — a stale
-  # version fails as an unexplained refusal at connect time, which is expensive
-  # to diagnose from the far end.
-  # 2.3000.1054751086 is what whatsmeow ships as of f9f3b1a (2026-12-02);
-  # scripts/update_wa_protos.sh refreshes that checkout, and
-  # tmp/whatsmeow_upstream/store/clientpayload.go carries the current value.
-  @client_version_verified_on ~D[2026-12-03]
+  # Pin the client_revision verified on WhatsApp Web and its service worker.
+  # scripts/check_protocol.py checks for drift without a lookup at connection time.
+  @default_client_version %{primary: 2, secondary: 3000, tertiary: 1_058_754_347}
+  @client_version_verified_on ~D[2026-12-12]
   @client_version_stale_after_days 120
 
   @type runtime_cfg :: map()
@@ -38,7 +31,7 @@ defmodule ExWapp.Config do
   def client_version_status(version, today \\ Date.utc_today())
 
   def client_version_status(@default_client_version, today) do
-    age = Date.diff(today, @client_version_verified_on)
+    age = max(Date.diff(today, @client_version_verified_on), 0)
     if age > @client_version_stale_after_days, do: {:stale, age}, else: {:ok, age}
   end
 
@@ -287,15 +280,18 @@ defmodule ExWapp.Config do
 
   @spec resolve(keyword()) :: {:ok, runtime_cfg()} | {:error, term()}
   def resolve(opts) when is_list(opts) do
+    # Normalize before merging so atom-keyed defaults cannot mask string keys.
     app_runtime =
       :ex_wapp
       |> Application.get_env(:runtime, %{})
       |> normalize_container()
+      |> normalize_protocol_client_version()
 
     session_runtime =
       opts
       |> Keyword.get(:runtime, %{})
       |> normalize_container()
+      |> normalize_protocol_client_version()
 
     cfg =
       defaults()
@@ -303,7 +299,6 @@ defmodule ExWapp.Config do
       |> deep_merge(app_runtime)
       |> deep_merge_runtime(session_runtime)
       |> apply_legacy_overrides(opts)
-      |> normalize_protocol_client_version()
 
     case Validator.validate(cfg) do
       :ok ->
@@ -420,29 +415,21 @@ defmodule ExWapp.Config do
     end
   end
 
-  defp normalize_protocol_client_version(cfg) when is_map(cfg) do
-    case get(cfg, [:protocol, :client_version]) do
-      nil ->
-        cfg
-
-      version ->
-        case normalize_client_version(version) do
-          {:ok, normalized} -> maybe_put_in(cfg, [:protocol, :client_version], normalized)
-          :error -> cfg
-        end
-    end
-  end
+  defp normalize_protocol_client_version(%{protocol: %{client_version: version}} = cfg),
+    do: maybe_put_normalized_client_version(cfg, version)
 
   defp normalize_protocol_client_version(cfg), do: cfg
 
-  defp normalize_client_version(%{primary: p, secondary: s, tertiary: t})
-       when is_integer(p) and is_integer(s) and is_integer(t) do
-    {:ok, %{primary: p, secondary: s, tertiary: t}}
-  end
+  defp normalize_client_version(version) when is_map(version) do
+    parts = [:primary, :secondary, :tertiary]
 
-  defp normalize_client_version(%{"primary" => p, "secondary" => s, "tertiary" => t})
-       when is_integer(p) and is_integer(s) and is_integer(t) do
-    {:ok, %{primary: p, secondary: s, tertiary: t}}
+    string_parts =
+      for part <- parts,
+          {:ok, value} <- [Map.fetch(version, Atom.to_string(part))],
+          into: %{},
+          do: {part, value}
+
+    {:ok, Map.merge(string_parts, Map.take(version, parts))}
   end
 
   defp normalize_client_version({p, s, t})

@@ -61,6 +61,27 @@ defmodule ExWapp.Noise.ClientPayloadTest do
   >>
 
   describe "build/1" do
+    test "a string-keyed runtime override sets the registration hash and both advertised versions" do
+      version = %{"primary" => 2, "secondary" => 3000, "tertiary" => 123_456_789}
+      assert {:ok, cfg} = Config.resolve(runtime: [protocol: [client_version: version]])
+      noise = %Noise{store: store_fixture()}
+
+      assert {:ok, bytes, data} = NoiseClientPayload.build(noise, cfg)
+      registration = ClientPayloadProto.decode!(bytes)
+
+      assert %{primary: 2, secondary: 3000, tertiary: 123_456_789} =
+               registration.userAgent.appVersion
+
+      assert registration.devicePairingData.buildHash == :crypto.hash(:md5, "2.3000.123456789")
+
+      pairing = %{device: %{jid: %ExWapp.JID{user: "15550001111", device: 40}}}
+      :ok = Store.persist(noise.store, Map.put(data, :pairing, pairing))
+      assert {:ok, bytes, _data} = NoiseClientPayload.build(noise, cfg)
+      login = ClientPayloadProto.decode!(bytes)
+      assert login.passive
+      assert login.userAgent.appVersion == registration.userAgent.appVersion
+    end
+
     test "includes the device registration bundle" do
       store = store_fixture()
       noise = %Noise{store: store}

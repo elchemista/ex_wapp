@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the reviewed whatsmeow snapshot and ExWapp client version with upstream main."""
+"""Check the reviewed whatsmeow snapshot and ExWapp's advertised WhatsApp Web version."""
 
 import argparse
 import re
@@ -12,8 +12,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = "https://github.com/tulir/whatsmeow"
 WEB_WORKER = "https://web.whatsapp.com/sw.js"
-REVIEWED_WEB_REVISION = "1057118016"
-REVIEWED = "f9f3b1a41006e943fb35f90a72958c2415ec9a9c"
+REVIEWED = "c9d56b97bb4c442a549805dc8421e097ad3f72f5"
 
 # Upstream keeps most protocol handlers at the repository root.
 PROTOCOL_PATHS = [
@@ -86,17 +85,24 @@ def check(repo, worker_file):
     print("## WhatsApp protocol check\n")
     url = f"{UPSTREAM}/compare/{REVIEWED}...{candidate}"
     print(f"[Compare {REVIEWED[:7]} with {candidate[:7]}]({url})\n")
-    print(f"Client version in ExWapp: `{local}`. Upstream: `{upstream}`.\n")
-    live = web_revision(worker_file)
-    print(f"WhatsApp Web service-worker revision: `{live}` (reviewed `{REVIEWED_WEB_REVISION}`).\n")
+    # whatsmeow's compiled default can lag its GetLatestVersion result.
+    # The Git diff independently monitors changes to store/clientpayload.go.
+    live = f"2.3000.{web_revision(worker_file)}"
+    print(f"ExWapp: `{local}`. WhatsApp Web: `{live}`. whatsmeow default: `{upstream}`.\n")
     if changes:
         print("Changed protocol files:\n\n```text")
         print(changes)
-        print("```")
-    if changes or local != upstream or live != REVIEWED_WEB_REVISION:
-        print("\nReview the changes before advancing the snapshot.")
+        print("```\n")
+        if any(path.endswith(".proto") for path in changes.splitlines()):
+            print(f"Regenerate schemas with `UPSTREAM_REF={candidate} scripts/update_wa_protos.sh`.\n")
+        print(f"Review the upstream diff before setting `REVIEWED` to `{candidate}`.\n")
+    if local != live:
+        print(f"Confirm `{live}` on [WhatsApp Web](https://web.whatsapp.com/), then update "
+              "`@default_client_version` and `@client_version_verified_on` in "
+              "`lib/ex_wapp/config.ex`. Run `mix test test/noise_client_payload_test.exs`.")
+    if changes or local != live:
         return 1
-    print("The monitored protocol files and client version match.")
+    print("The monitored files match the snapshot and ExWapp matches WhatsApp Web.")
     return 0
 
 
