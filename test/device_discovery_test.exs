@@ -61,6 +61,7 @@ defmodule ExWapp.Session.Outbound.DeviceDiscoveryTest do
            ]
 
     assert resolution.all_device_jids == [
+             recipient,
              recipient_device,
              cached_recipient_device,
              own_device,

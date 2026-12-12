@@ -128,11 +128,19 @@ defmodule ExWapp.Session.Outbound.DeviceDiscovery do
     all_usync_devices =
       JIDUtils.normalize_target_list(recipient_devices ++ own_devices_all)
 
+    # Device numbers are local to each account. A recipient can have the
+    # same number as this client, including zero on the primary phone.
+    recipient_targets = recipient_devices ++ recipient_cached_devices
+
+    recipient_targets =
+      if recipient_base_jid in [own_sender_jid, own_base_jid, own_lid_jid] do
+        Enum.reject(recipient_targets, &JIDUtils.current_device_target?(&1, own_device_id))
+      else
+        recipient_targets
+      end
+
     all_device_jids =
-      JIDUtils.normalize_target_list(
-        recipient_devices ++ recipient_cached_devices ++ own_devices ++ own_cached_devices
-      )
-      |> Enum.reject(&JIDUtils.current_device_target?(&1, own_device_id))
+      JIDUtils.normalize_target_list(recipient_targets ++ own_devices ++ own_cached_devices)
 
     %{
       recipient_devices: recipient_devices,

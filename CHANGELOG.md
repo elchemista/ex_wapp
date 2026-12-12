@@ -22,6 +22,9 @@
 
 ### Fixed
 
+- Request direct-message prekeys using confirmed LID mappings, including
+  linked devices and individual retries. Preserve the selected chat address
+  and every recipient device, even when its device number matches our own.
 - Keep queued commands in order when a transport call exits during reconnect.
 - Honor string-keyed client version maps in application and session settings.
   Reject components larger than 32 bits before they can be truncated in the

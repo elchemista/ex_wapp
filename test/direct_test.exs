@@ -187,4 +187,24 @@ defmodule ExWapp.Session.Outbound.DirectTest do
              }
            ] = node.content
   end
+
+  test "individual prekey fallback uses a LID only when it maps back to the same phone" do
+    pn = "15550001111@s.whatsapp.net"
+    lid = "70000001111@lid"
+    mapping = %{{:pn_to_lid, pn} => lid}
+
+    for {mapping, expected} <- [
+          {Map.put(mapping, {:lid_to_pn, lid}, pn), lid},
+          {Map.put(mapping, {:lid_to_pn, lid}, "15550009999@s.whatsapp.net"), pn},
+          {mapping, pn},
+          {%{}, pn}
+        ] do
+      store = Memory.new(initial_data: %{lid_mapping: mapping})
+      state = %{store: store, signal_sessions: nil, runtime_cfg: %{}}
+      discover = fn ^pn, _, _ -> {[pn], [], [], [], [pn], [pn]} end
+      batch = fn [^expected], _ -> {:error, :batch_rejected} end
+      single = fn ^expected, _ -> {:error, :denied} end
+      assert {:error, :denied} = Direct.prepare_sessions(state, pn, 0, discover, batch, single)
+    end
+  end
 end
