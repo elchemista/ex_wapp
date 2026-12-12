@@ -68,7 +68,7 @@ defmodule ExWapp.MixProject do
         "GitHub" => @source_url,
         "Documentation" => "https://hexdocs.pm/ex_wapp",
         "Changelog" => "#{@source_url}/blob/v#{@version}/CHANGELOG.md",
-        "Demo" => "https://github.com/elchemista/demo_ex_wapp/tree/ex-wapp-0.1.6-suite",
+        "Demo" => "https://github.com/elchemista/demo_ex_wapp",
         "Issue tracker" => @issues_url
       }
     ]
@@ -130,7 +130,7 @@ defmodule ExWapp.MixProject do
   defp test_coverage do
     [
       ignore_modules: [~r/^W[A-Z]/],
-      summary: [threshold: 94]
+      summary: [threshold: 95]
     ]
   end
 end

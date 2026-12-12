@@ -137,4 +137,139 @@ defmodule ExWapp.EtsFailureRecoveryTest do
     assert_raise RuntimeError, ~r/failed to load/, fn -> Ets.new(path: path) end
     assert File.read!(path) == <<0, 1, 2, 3>>
   end
+
+  test "failed callbacks leave both built-in stores usable and unchanged", %{tmp_dir: dir} do
+    for store <- [Store.Memory.new(), Ets.new(path: Path.join(dir, "callbacks"))] do
+      try do
+        assert :ok = Store.put(store, :counter, 42)
+
+        assert {:error, {:store_read_failed, {:throw, :cancel}}} =
+                 Store.read(store, fn _ -> throw(:cancel) end)
+
+        for mutate <- [
+              &Store.update(store, :counter, 0, &1),
+              &Store.get_and_update(store, :counter, 0, &1),
+              &Store.transaction(store, &1)
+            ] do
+          assert {:error, {:store_mutation_failed, {:exit, :cancel}}} =
+                   mutate.(fn _ -> exit(:cancel) end)
+
+          assert {:error, {:store_mutation_failed, %ArgumentError{}}} =
+                   mutate.(fn _ -> raise ArgumentError end)
+
+          assert Store.get(store, :counter) == 42
+        end
+
+        assert :ok = Store.update(store, :counter, 0, &(&1 + 1))
+        assert Store.get(store, :counter) == 43
+      after
+        Store.close(store)
+      end
+    end
+  end
+
+  test "invalid writes and clear callbacks cannot discard an unflushed batch", %{tmp_dir: dir} do
+    alias ExWapp.Store.Ets.Writer
+    path = Path.join(dir, "state")
+    store = Ets.new(path: path)
+
+    try do
+      :ok = Store.begin_batch(store, :history)
+      :ok = Store.put(store, :marker, :pending)
+
+      assert {:error, {:invalid_store_mutation_result, :unexpected}} =
+               Writer.mutate(store.writer, fn -> :unexpected end)
+
+      assert {:error, {:invalid_store_clear_result, false}} =
+               Writer.clear(store.writer, fn -> false end)
+
+      assert {:error, {:store_clear_failed, {:throw, :abort}}} =
+               Writer.clear(store.writer, fn -> throw(:abort) end)
+
+      assert {:error, {:store_clear_failed, %RuntimeError{}}} =
+               Writer.clear(store.writer, fn -> raise "abort" end)
+
+      assert :ok = Store.finish_batch(store, :history)
+      assert {:ok, %{marker: :pending}} = Store.Codec.decode(File.read!(path))
+    after
+      Store.close(store)
+    end
+  end
+
+  test "failed snapshot encoding reports the error in place of a successful mutation reply", %{
+    tmp_dir: dir
+  } do
+    path = Path.join(dir, "state")
+    store = Ets.new(path: path)
+
+    try do
+      :ok = Store.put(store, :marker, :original)
+      original = File.read!(path)
+
+      assert {:error, {:unsupported_store_term, _}} =
+               Store.get_and_update(store, :marker, nil, fn _ -> {:committed, self()} end)
+
+      assert File.read!(path) == original
+      :ok = Store.put(store, :marker, :recovered)
+      assert {:ok, %{marker: :recovered}} = Store.Codec.decode(File.read!(path))
+    after
+      Store.close(store)
+    end
+  end
+
+  test "failed writes can be flushed after restoring the storage directory", %{tmp_dir: dir} do
+    parent = Path.join(dir, "mount")
+    path = Path.join(parent, "state")
+    store = Ets.new(path: path)
+
+    try do
+      File.rmdir!(parent)
+      assert {:error, :enoent} = Store.put(store, :marker, :pending)
+      File.mkdir_p!(parent)
+      assert :ok = Store.flush(store)
+      assert {:ok, %{marker: :pending}} = Store.Codec.decode(File.read!(path))
+
+      File.rm!(path)
+      File.mkdir!(path)
+      assert {:error, reason} = Store.clear(store)
+      assert reason in [:eisdir, :eperm, :eacces]
+      assert Process.alive?(store.writer)
+    after
+      Store.close(store)
+    end
+  end
+
+  test "a truncated encoded snapshot is preserved, and a repaired snapshot can be reopened", %{
+    tmp_dir: dir
+  } do
+    path = Path.join(dir, "state")
+    {:ok, blob} = Store.Codec.encode(%{marker: :saved})
+    truncated = binary_part(blob, 0, div(byte_size(blob), 2))
+    File.write!(path, truncated)
+    assert_raise RuntimeError, ~r/invalid_store_blob/, fn -> Ets.new(path: path) end
+    assert File.read!(path) == truncated
+    File.write!(path, blob)
+    store = Ets.new(path: path)
+    assert Store.get(store, :marker) == :saved
+    assert :ok = Store.close(store)
+  end
+
+  test "legacy tables lacking valid data migrate to usable snapshots", %{tmp_dir: dir} do
+    for entries <- [[], [data: :missing], [data: %{device_cache: :invalid}]] do
+      path = Path.join(dir, "legacy-#{System.unique_integer([:positive])}")
+      tab = :ets.new(:legacy, [])
+      :ets.insert(tab, entries)
+      :ok = :ets.tab2file(tab, String.to_charlist(path))
+      :ets.delete(tab)
+      store = Ets.new(path: path)
+
+      try do
+        assert Store.load_device_cache(store) == %{}
+        assert Store.Codec.encoded?(File.read!(path))
+        assert :ok = Store.put(store, :marker, :saved)
+      after
+        Store.close(store)
+      end
+    end
+  end
 end

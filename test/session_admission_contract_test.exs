@@ -278,4 +278,201 @@ defmodule ExWapp.SessionAdmissionContractTest do
         fresh
     end
   end
+
+  test "a delayed send keeps its original deadline across attempts and replies once", %{
+    state: state
+  } do
+    tag = make_ref()
+    from = {self(), tag}
+    state = throttled_state(state)
+    command = {:send_message, Message.text(@jid, "pending")}
+    assert {:noreply, first} = Worker.handle_call(command, from, state)
+    [{token, pending}] = Map.to_list(first.pending.delayed_sends)
+    Process.cancel_timer(pending.timer)
+    assert {:noreply, second} = Worker.handle_info({:delayed_send_due, token}, first)
+    [{next, retry}] = Map.to_list(second.pending.delayed_sends)
+    refute next == token
+    assert retry.expires == pending.expires
+    Process.cancel_timer(retry.timer)
+
+    expired =
+      put_in(second.pending.delayed_sends[next].expires, System.monotonic_time(:millisecond))
+
+    assert {:noreply, final} = Worker.handle_info({:delayed_send_due, next}, expired)
+    assert_receive {^tag, {:error, {:rate_limited, :global, _}}}
+    assert final.pending.delayed_sends == %{}
+    assert final.quota == state.quota
+    assert {:noreply, ^final} = Worker.handle_info({:delayed_send_due, next}, final)
+    refute_received {^tag, _}
+  end
+
+  test "the delayed queue refuses a ninth send and admits a pending one after refill", %{
+    state: state
+  } do
+    from = {self(), make_ref()}
+    command = {:send_message, Message.text(@jid, "pending")}
+
+    full =
+      Enum.reduce(1..8, throttled_state(state), fn _, acc ->
+        assert {:noreply, queued} = Worker.handle_call(command, from, acc)
+        queued
+      end)
+
+    assert {:reply, {:error, {:rate_limited, :global, _}}, rejected} =
+             Worker.handle_call(command, from, full)
+
+    assert rejected.pending.delayed_sends == full.pending.delayed_sends
+    for {_, entry} <- full.pending.delayed_sends, do: Process.cancel_timer(entry.timer)
+
+    [token | _] = Map.keys(full.pending.delayed_sends)
+    available = %{full | rate_limiter: ExWapp.RateLimiter.new()}
+    assert {:noreply, admitted} = Worker.handle_info({:delayed_send_due, token}, available)
+    assert map_size(admitted.pending.delayed_sends) == 7
+    refute Map.has_key?(admitted.pending.delayed_sends, token)
+
+    assert [%{from: ^from, label: {:send, :text, @jid}}] =
+             Map.values(admitted.send_coordinator.operations)
+  end
+
+  defp throttled_state(state) do
+    state = %{state | conn: self(), status: :connected, transport_ready?: true}
+    state = put_in(state.runtime_cfg.throttle.global, %{messages_per_second: 0.1, burst: 1})
+    state = put_in(state.runtime_cfg.throttle.on_limit, :delay)
+    state = put_in(state.runtime_cfg.throttle.enabled, true)
+    {:ok, spent} = ExWapp.RateLimiter.check_and_update(state, @jid)
+    spent
+  end
+
+  test "acknowledgements suppress only the affected recipient and respect disabled policy", %{
+    state: state
+  } do
+    state = %{state | conn: self(), status: :connected, transport_ready?: true}
+
+    assert {:noreply, locked} =
+             Worker.handle_info({:message_ack_policy, "123:3@lid", "403"}, state)
+
+    assert {:reply, {:error, {:recipient_cooloff, wait}}, _} =
+             Worker.handle_call(
+               {:send_message, Message.text(@jid, "blocked")},
+               {self(), make_ref()},
+               locked
+             )
+
+    assert wait > 0
+    assert {:ok, _} = ExWapp.Session.Worker.Safety.check_recipient(locked, "999@lid")
+
+    disabled = put_in(state.runtime_cfg.safety.enabled, false)
+
+    for code <- ["403", "429", "500"] do
+      assert {:noreply, ^disabled} =
+               Worker.handle_info({:message_ack_policy, @jid, code}, disabled)
+    end
+  end
+
+  test "cooldown and forbidden failures consume no tokens or quota", %{state: initial} do
+    state = %{initial | conn: self(), status: :connected, transport_ready?: true}
+    until = System.monotonic_time(:millisecond) + 60_000
+    cool = put_in(state.safety.blocked_until_ms, until)
+    locked = put_in(state.safety.forbidden, true)
+    command = {:send_message, Message.text(@jid, "pending")}
+    from = {self(), make_ref()}
+
+    assert {:reply, {:error, {:safety_cooloff, _}}, ^cool} =
+             Worker.handle_call(command, from, cool)
+
+    assert {:reply, {:error, :forbidden_locked}, ^locked} =
+             Worker.handle_call(command, from, locked)
+  end
+
+  test "unknown controls and late repairs are harmless, and the stop guard handles content failures",
+       %{state: state} do
+    assert {:noreply, ^state} = Worker.handle_info({:ex_wapp_control, :future_action}, state)
+    assert {:noreply, ^state} = Worker.handle_info({:session_repair_due, "old", @jid, %{}}, state)
+
+    state =
+      put_in(state.runtime_cfg.send_error_guard, %{
+        enabled: true,
+        action: :stop_session,
+        max_consecutive_errors: 1
+      })
+
+    assert {:stop, {:send_error_guard_trip, {:max_consecutive_errors, 1}}, stopped} =
+             Worker.handle_info({:content_send_result, @jid, {:error, :timeout}}, state)
+
+    assert stopped.send_health.hard_stopped
+  end
+
+  test "public API defaults leave a disconnected session idle and report a stopped session", %{
+    pid: pid
+  } do
+    assert [] == ExWapp.list_calls(pid)
+    assert {:error, {:not_connected, :idle}} = ExWapp.send_message_await(pid, @jid, "hello")
+
+    assert {:error, {:not_connected, :idle}} =
+             ExWapp.request_history(pid, @jid, %{id: "a", from_me: false, timestamp: 1})
+
+    assert :ok = ExWapp.control_session(pid, :disconnect)
+    assert :idle = ExWapp.state(pid)
+    stop_supervised!(Worker)
+    assert {:error, :session_unavailable} = ExWapp.send_typing(pid, @jid)
+  end
+
+  defmodule UnavailableTransport do
+    def send_node(_, _), do: {:error, :closed}
+  end
+
+  test "failed IQ dispatch does not reserve the request ID", %{state: state} do
+    state = %{state | conn: self(), status: :connected, transport_mod: UnavailableTransport}
+    node = %ExWapp.Binary.Node{tag: "iq", attrs: %{"id" => "id"}}
+
+    assert {:reply, {:error, :closed}, ^state} =
+             Worker.handle_call({:send_iq, node, "id"}, {self(), make_ref()}, state)
+  end
+
+  test "unlimited reconnects still respect the backoff ceiling" do
+    alias ExWapp.Session.Worker.Resilience
+    config = %{max_attempts: :infinity, max_backoff_ms: 60_000, jitter_ms: 0}
+    state = %{runtime_cfg: %{reconnect: config}, reconnect_attempts: 50}
+    assert {:reconnect, 51, 60_000} = Resilience.reconnect_decision(state)
+
+    assert :give_up =
+             Resilience.reconnect_decision(put_in(state.runtime_cfg.reconnect.max_attempts, 0))
+  end
+
+  test "a late recovery failure preserves delivery receipts and only reports unconfirmed messages",
+       %{state: state} do
+    id = "recovery-#{System.unique_integer([:positive])}"
+    Phoenix.PubSub.subscribe(ExWapp.PubSub, "ex_wapp:delivery:#{id}")
+    state = %{state | session_id: id}
+
+    for status <- [:sent, :delivered, :read, :received] do
+      message_id = Atom.to_string(status)
+      msg = %{id: message_id, status: status, from_me: true, timestamp: 1}
+      :ok = ExWapp.Store.upsert_messages(state.store, @jid, [msg])
+
+      coord =
+        SendCoordinator.register(
+          state.send_coordinator,
+          self(),
+          make_ref(),
+          {:recovery, message_id, @jid}
+        )
+
+      pending = %{state | send_coordinator: coord}
+
+      assert {:noreply, finished} =
+               Worker.handle_info({:send_worker_finished, self(), {:error, :closed}}, pending)
+
+      assert finished.send_coordinator.operations == %{}
+      actual = ExWapp.Store.find_message(state.store, @jid, message_id).status
+
+      if status == :sent do
+        assert actual == :failed
+        assert_receive {:ex_wapp_delivery, ^message_id, :failed, %{error: :closed}}
+      else
+        assert actual == status
+        refute_received {:ex_wapp_delivery, ^message_id, :failed, _}
+      end
+    end
+  end
 end

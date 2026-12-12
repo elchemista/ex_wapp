@@ -114,4 +114,32 @@ defmodule ExWapp.Message.Handler.Inbound.PublisherTest do
       assert_in_delta message.timestamp, System.system_time(:second), 1
     end
   end
+
+  test "a failed store write does not publish an uncommitted message" do
+    alias ExWapp.Test.FaultStore
+    store = FaultStore.new()
+    jid = "1555@s.whatsapp.net"
+
+    envelope = %{
+      id: "m",
+      from: jid,
+      from_me: false,
+      timestamp: 1,
+      participant: nil,
+      type: "text",
+      attrs: %{}
+    }
+
+    data = %{content: Content.new(:text, text: "hi"), text: "hi"}
+
+    for {fault, reason} <- [
+          {{:return, {:error, :disk_full}}, {:persistence_failed, :disk_full}},
+          {:throw, {:caught, :throw, :adapter_aborted}}
+        ] do
+      FaultStore.arm(store, :begin_batch, fault)
+      assert {:error, ^reason} = Publisher.publish(data, envelope, self(), %{store: store})
+      assert [] == Chat.messages(store, jid)
+      refute_received {:new_message, _, _}
+    end
+  end
 end

@@ -263,4 +263,53 @@ defmodule ExWapp.Message.Handler.Inbound.ReceiptsTest do
     assert {:request_placeholder_resend, recipient, own_device, "linked-device-message",
             %{from_me: true}} in actions
   end
+
+  test "retry receipts preserve routing metadata and resume from the incoming count" do
+    alias ExWapp.Session.Worker.ReceiptBuilder
+    from = "123@lid"
+    attrs = %{"recipient" => "321@lid", "category" => "peer"}
+    reason = {:decrypt_failed_for_candidate, from, :unknown_signed_prekey}
+
+    data = %{
+      decrypt_status: {:error, {:decrypt_failed_for_payload, "pkmsg", reason}},
+      enc_count: 1
+    }
+
+    assert {[{:send_retry_receipt, ^from, "m", nil, nil, 2, 3, meta}], _} =
+             Receipts.build_actions(from, "m", nil, attrs, data, %{})
+
+    assert meta.force_keys?
+
+    receipt =
+      ReceiptBuilder.build_retry_receipt_ack(Memory.new(), %{to: from, id: "m", retry_meta: meta})
+
+    assert receipt.attrs["recipient"] == attrs["recipient"]
+    assert receipt.attrs["category"] == "peer"
+    assert [%{tag: "retry", attrs: %{"count" => "1"}}] = receipt.content
+  end
+
+  test "a duplicate without readable history cannot be acknowledged as already stored" do
+    for failure <- [:raise, :exit, nil] do
+      store = if failure, do: ExWapp.Test.FaultStore.new()
+      if store, do: ExWapp.Test.FaultStore.arm(store, :load, failure)
+      data = %{decrypt_status: {:error, :message_key_not_found}}
+
+      assert {[{:send_retry_receipt, _, "dup", _, _, 1, _, _}], _} =
+               Receipts.build_actions("123@lid", "dup", nil, %{}, data, %{store: store})
+    end
+  end
+
+  test "a malformed prekey candidate cannot merge unrelated retry counters" do
+    data = %{
+      decrypt_status: {:error, :prekey_not_found},
+      enc_candidates: [
+        %{enc_type: "msg"},
+        %{enc_type: "pkmsg", ciphertext: <<0>>}
+      ]
+    }
+
+    {_, state} = Receipts.build_actions("123@lid", "a", nil, %{}, data, %{})
+    {_, state} = Receipts.build_actions("123@lid", "b", nil, %{}, data, state)
+    assert map_size(state.retry_counters) == 2
+  end
 end

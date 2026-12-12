@@ -152,4 +152,38 @@ defmodule ExWapp.Session.Outbound.ContentTest do
 
     assert {request.chatJID, request.oldestMsgID, request.onDemandMsgCount} == {jid, "m1", 50}
   end
+
+  @tag :tmp_dir
+  test "file sources respect the exact size boundary and reject directories", %{tmp_dir: dir} do
+    path = Path.join(dir, "upload")
+    File.write!(path, "")
+    assert {:ok, ""} = Media.read_source({:path, path}, max_bytes: 1)
+    File.write!(path, "abc")
+    assert {:ok, "abc"} = Media.read_source({:path, path}, max_bytes: 3)
+    assert {:error, :media_too_large} = Media.read_source({:path, path}, max_bytes: 2)
+    assert {:error, :invalid_media_file} = Media.read_source({:path, dir})
+  end
+
+  test "preparing an uploaded video as an image fails before contacting the transport" do
+    message = Message.image("123@lid", upload(:video))
+
+    assert {:error, {:media_type_mismatch, :image, :video}} =
+             Content.prepare(self(), %{}, message)
+  end
+
+  test "a session that has stopped cannot accept an outgoing content command" do
+    {pid, monitor} = spawn_monitor(fn -> :ok end)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}
+
+    assert {:error, {:content_send_throw, :exit, {:noproc, _}}} =
+             Content.send(pid, %{}, Message.location("123@lid", 1.0, 2.0))
+  end
+
+  test "binary previews and audio waveforms are bounded before upload" do
+    for key <- [:jpeg_thumbnail, :waveform] do
+      oversized = :binary.copy(<<0>>, 262_145)
+      message = Message.image("123@lid", {:bytes, "image"}, [{key, oversized}])
+      assert {:error, {:invalid_media_option, ^key}} = Content.validate(message)
+    end
+  end
 end

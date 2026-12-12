@@ -59,4 +59,20 @@ defmodule ExWapp.Session.OptionsTest do
     assert get_in(options.runtime, [:reconnect, :enabled]) == false
     assert get_in(options.runtime, [:health, :check_interval_ms]) == 12_345
   end
+
+  test "client options preserve recipient lists and allow clearing a prior list" do
+    client = ExWapp.new(store: ExWapp.Store.Memory)
+    assert {:ok, options} = Options.from_client(client)
+    assert Options.gen_server_options(%{options | name: __MODULE__}) == [name: __MODULE__]
+
+    for recipients <- [["123@lid", "456@lid"], []] do
+      assert {:ok, overridden} =
+               Options.from_client(client, runtime: [canary: [recipients: recipients]])
+
+      assert overridden.runtime.canary.recipients == recipients
+    end
+
+    assert {:error, {:invalid_session_options, :expected_keyword_or_options}} =
+             Options.from_start_options(%{})
+  end
 end

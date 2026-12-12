@@ -411,11 +411,9 @@ the built-in session handles peer routing and encryption.
 
 ### Validate the new APIs with the demo
 
-The companion [demo_ex_wapp](https://github.com/elchemista/demo_ex_wapp/tree/ex-wapp-0.1.6-suite)
-contains an interactive LiveView suite on `ex-wapp-0.1.6-suite`. Its Git
-dependency pins a 0.1.6 commit; Mix fetches it without a separate library checkout.
-For local library development, replace that dependency with
-`{:ex_wapp, path: "../ex_wapp"}` and check out the library's `v0.1.6` tag.
+The companion [demo_ex_wapp](https://github.com/elchemista/demo_ex_wapp)
+suite on `ex-wapp-0.1.9-suite` uses the local ExWapp 0.1.9 checkout at
+`../ex_wapp`. Set `EX_WAPP_PATH` to use a different checkout of this version.
 
 From the demo directory, run `mix deps.get`, `mix precommit`, then
 `mix phx.server`. The automated tests run offline. In the dashboard, pair a test
@@ -427,7 +425,8 @@ send real fixtures and request older history.
 | Video | MP4 send, MP4 with GIF playback, inbound download and video preview |
 | Stickers | Static and animated WebP sends, inbound download and image preview |
 | Reactions | Add/remove on the same target with both server acknowledgements; decode inbound reactions/removals |
-| History | Send an anchored request; separately observe account-level `ON_DEMAND` blob import |
+| Local history | Look up a message by ID and resume in both directions across a page boundary |
+| Phone history | Send an anchored request; separately observe account-level `ON_DEMAND` blob import |
 
 Reply from WhatsApp to exercise inbound checks. A send acknowledgement does not
 prove recipient delivery or rendering. History import events have no request ID,
@@ -707,7 +706,7 @@ The coverage configuration excludes the generated `WA*` Protox modules. Those
 modules are validated by schema, wire-compatibility, and round-trip tests;
 including every generated line would measure the size of the protocol snapshot
 rather than the maintained ExWapp implementation. CI rejects maintained-code
-coverage below 94%.
+coverage below 95%.
 
 Run `mix run --no-start scripts/bench_history.exs` to compare a deep offset
 with a known cursor on the same synthetic chat. The script reports median

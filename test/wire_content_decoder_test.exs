@@ -30,4 +30,20 @@ defmodule ExWapp.Message.Handler.Wire.ContentDecoderTest do
     assert decoded.media.mimetype == "image/jpeg"
     assert decoded.media.file_length == 42
   end
+
+  test "plain message bodies, unknown children and incomplete envelopes remain distinguishable" do
+    alias ExWapp.Binary.Node
+    alias ExWapp.Message.Handler.Wire
+    assert %{text: "hi", media: nil} = Wire.extract_message_content("hi", "text")
+
+    for value <- [nil, %{}, [%Node{tag: "extension"}]] do
+      assert Wire.extract_message_content(value, "text") == %{text: nil, media: nil}
+    end
+
+    for {value, expected} <- [{123, 123}, {nil, 0}] do
+      attrs = %{"from" => "local", "t" => value, "id" => "m", "type" => "text"}
+      node = %Node{tag: "message", attrs: attrs, content: "hi"}
+      assert {:ok, "local", %{timestamp: ^expected}} = ExWapp.Chat.parse_message_node(node)
+    end
+  end
 end

@@ -270,4 +270,54 @@ defmodule ExWapp.MediaRetryProtocolTest do
   end
 
   defp eventually(_fun, 0), do: false
+
+  test "a failed retry keeps the original canonical media and cancels its timeout" do
+    jid = "123@lid"
+    key = :crypto.strong_rand_bytes(32)
+    ref = %Media.Ref{type: :image, media_key: key, direct_path: "/original"}
+    message = %{id: "m", timestamp: 1, content: %Content{kind: :media, media: ref}}
+    store = Store.Memory.new(initial_data: %{client_info: %{jid: "1555:4@s.whatsapp.net"}})
+    :ok = Store.upsert_messages(store, jid, [message])
+    queue = start_supervised!({ExWapp.Session.OutboundQueue, [session: self()]})
+    state = %Worker{status: :connected, store: store, outbound_queue: queue}
+    caller = {self(), make_ref()}
+
+    assert {:noreply, pending} = Worker.MediaRetry.request("m", [timeout: 0], caller, state)
+    timer = pending.pending.pending_media_retries["m"].timer
+    assert Process.read_timer(timer) > 0
+    notification = retry_notification("m", key, :not_found, "")
+
+    assert {:ok, final, [_, {:resolve_media_retry, ^caller, {:error, {:result, :not_found}}}]} =
+             MessageHandler.handle_node(notification, self(), pending)
+
+    assert final.pending.pending_media_retries == %{}
+    refute Process.read_timer(timer)
+    assert %{content: %{media: ^ref}} = Store.find_message(store, jid, "m")
+  end
+
+  test "a successful retry upgrades legacy media without requiring raw or canonical fields" do
+    key = :crypto.strong_rand_bytes(32)
+    ref = %Media.Ref{type: :image, media_key: key, direct_path: "/old"}
+    store = Store.Memory.new()
+    caller = {self(), make_ref()}
+
+    request = %{
+      from: caller,
+      media_key: key,
+      ref: ref,
+      chat_jid: "123@lid",
+      message: %{id: "m", timestamp: 1, media: ref}
+    }
+
+    notification = retry_notification("m", key, :success, "/fresh")
+
+    for target <- [nil, store] do
+      state = put_in(%Worker{store: target}.pending.pending_media_retries, %{"m" => request})
+
+      assert {:ok, _, [_, {:resolve_media_retry, ^caller, {:ok, %{direct_path: "/fresh"}}}]} =
+               MessageHandler.handle_node(notification, self(), state)
+    end
+
+    assert %{media: %{direct_path: "/fresh"}} = Store.find_message(store, "123@lid", "m")
+  end
 end

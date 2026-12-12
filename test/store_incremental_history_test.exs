@@ -223,4 +223,37 @@ defmodule ExWapp.StoreIncrementalHistoryTest do
     File.ln_s!(path, path)
     assert_raise ArgumentError, ~r/symlink cycle/, fn -> PathLock.canonical(path) end
   end
+
+  test "clear removes the incremental history as well as the snapshot", %{path: path} do
+    store = Ets.new(path: path, history_storage: :incremental)
+    :ok = Ets.upsert_messages(store, "chat", [%{id: "before", timestamp: 1}])
+    size = File.stat!(store.history_path).size
+    assert :ok = Ets.clear(store)
+    assert File.stat!(store.history_path).size < size
+    :ok = Ets.upsert_messages(store, "chat", [%{id: "after", timestamp: 2}])
+    :ok = Ets.close(store)
+    reopened = Ets.new(path: path, history_storage: :incremental)
+    assert [%{id: "after"}] = ExWapp.Store.list_messages(reopened, "chat")
+    :ok = Ets.close(reopened)
+  end
+
+  test "history log failures retain pending messages for a later flush", %{path: path} do
+    store = Ets.new(path: path, history_storage: :incremental)
+    backup = store.history_path <> ".bak"
+    File.rename!(store.history_path, backup)
+    File.mkdir!(store.history_path)
+    assert {:error, :eisdir} = Ets.upsert_messages(store, "chat", [%{id: "retry", timestamp: 1}])
+
+    assert {:error, :eisdir} =
+             ExWapp.Store.HistoryLog.compact(store.history_path, store.message_table)
+
+    assert Path.wildcard(store.history_path <> ".tmp.*") == []
+    File.rmdir!(store.history_path)
+    File.rename!(backup, store.history_path)
+    assert :ok = ExWapp.Store.flush(store)
+    :ok = Ets.close(store)
+    reopened = Ets.new(path: path, history_storage: :incremental)
+    assert [%{id: "retry"}] = ExWapp.Store.list_messages(reopened, "chat")
+    :ok = Ets.close(reopened)
+  end
 end

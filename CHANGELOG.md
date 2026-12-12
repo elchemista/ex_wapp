@@ -18,6 +18,7 @@
   whatsmeow snapshot independently in the weekly protocol report.
 - Review whatsmeow `c9d56b9`. All 798 regenerated Protox modules are unchanged.
 - Update WebSockex to 0.5.2.
+- Raise the maintained-code coverage threshold from 94% to 95%.
 
 ### Fixed
 

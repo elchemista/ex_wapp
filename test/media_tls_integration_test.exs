@@ -527,6 +527,27 @@ defmodule ExWapp.MediaTLSIntegrationTest do
     end
   end
 
+  test "bounded HTTPS rejects truncated responses and excessive interim replies", ctx do
+    for {response, reason} <- [
+          {"bad status\r\n\r\n", :invalid_http_response},
+          {"HTTP/1.1 200 OK\r\nbroken\r\n\r\n", :invalid_http_headers},
+          {"HTTP/1.1 200 OK\r\n", :closed},
+          {"HTTP/1.1 100 Continue\r\n\r\n", :closed},
+          {String.duplicate("HTTP/1.1 100 Continue\r\n\r\n", 5), :too_many_interim_responses},
+          {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n", :closed},
+          {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\na", :closed}
+        ] do
+      assert bounded_get(ctx, response, 10) == {:error, reason}
+    end
+  end
+
+  test "an expired deadline stops a download before opening a connection" do
+    deadline = System.monotonic_time(:millisecond) - 1
+
+    assert {:error, :timeout} =
+             Media.BoundedHTTP.request(:get, "https://localhost/expired", [], "", 10, deadline)
+  end
+
   defp bounded_get(ctx, response, limit) do
     url = "https://#{serve_response(ctx, response)}/fixture"
     deadline = System.monotonic_time(:millisecond) + 5_000

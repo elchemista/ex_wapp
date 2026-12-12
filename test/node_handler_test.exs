@@ -261,4 +261,38 @@ defmodule ExWapp.Session.Worker.NodeHandlerTest do
 
     assert_receive {:ex_wapp_qr, ^ref, {:error, :expired}}
   end
+
+  test "unknown initialization extensions leave the transport open until a stream error" do
+    state = %{stats: %{errors: 0}, session_id: nil}
+
+    for children <- [nil, ["extension", %Binary.Node{tag: "future"}]] do
+      assert {^state, []} =
+               NodeHandler.safe_handle_node(%Binary.Node{tag: "ib", content: children}, state)
+    end
+
+    refute_received {:connection_event, _}
+
+    error = %Binary.Node{
+      tag: "stream:error",
+      attrs: %{"code" => "599"},
+      content: [
+        %Binary.Node{tag: "extension", content: [%Binary.Node{tag: "child"}]},
+        %Binary.Node{tag: "detail", content: "private"},
+        "unexpected"
+      ]
+    }
+
+    assert {^state, []} = NodeHandler.safe_handle_node(error, state)
+    assert_receive {:connection_event, {:transport, {:closed, {:stream_error, "599", nil}}}}
+  end
+
+  test "a stopped queue or unsupported action does not prevent subsequent auth events" do
+    {queue, monitor} = spawn_monitor(fn -> :ok end)
+    assert_receive {:DOWN, ^monitor, :process, ^queue, :normal}
+    state = %{outbound_queue: queue}
+    assert :ok = NodeHandler.safe_handle_action(:restart_stream, state)
+    assert :ok = NodeHandler.safe_handle_action({:unsupported, :extension}, state)
+    NodeHandler.safe_handle_action(:mark_auth_connected, state)
+    assert_receive {:connection_event, {:auth, :success_received}}
+  end
 end
