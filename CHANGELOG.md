@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.10 — 2026-12-15
+
+### Changed
+
+- Update the default WhatsApp Web version for registration and login to
+  `2.3000.1059123268`, verified on the Web page and its service worker.
+- Advance the weekly protocol check to whatsmeow `46e3a36` after reviewing
+  its change to sticker pack URLs. The protobuf schemas and token dictionary
+  are unchanged.
+
 ## 0.1.9 — 2026-12-12
 
 ### Added

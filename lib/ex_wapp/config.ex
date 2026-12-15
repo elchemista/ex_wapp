@@ -6,8 +6,8 @@ defmodule ExWapp.Config do
 
   # Pin the client_revision verified on WhatsApp Web and its service worker.
   # scripts/check_protocol.py checks for drift without a lookup at connection time.
-  @default_client_version %{primary: 2, secondary: 3000, tertiary: 1_058_754_347}
-  @client_version_verified_on ~D[2026-12-12]
+  @default_client_version %{primary: 2, secondary: 3000, tertiary: 1_059_123_268}
+  @client_version_verified_on ~D[2026-12-15]
   @client_version_stale_after_days 120
 
   @type runtime_cfg :: map()

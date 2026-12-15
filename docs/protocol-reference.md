@@ -9,28 +9,24 @@ Application developers should not build against the modules described here.
 The only supported application boundary is the `ExWapp` facade operating on a
 `%ExWapp.Client{}`.
 
-## Upstream review for ExWapp 0.1.9
+## Upstream review for ExWapp 0.1.10
 
-ExWapp advertises `2.3000.1058754347` during registration and login. On
-2026-12-12 both [WhatsApp Web](https://web.whatsapp.com/) and its
+ExWapp advertises `2.3000.1059123268` during registration and login. On
+2026-12-15 both [WhatsApp Web](https://web.whatsapp.com/) and its
 [service worker](https://web.whatsapp.com/sw.js) reported `client_revision`
-`1058754347`. This follows [whatsmeow's GetLatestVersion](https://github.com/tulir/whatsmeow/blob/c9d56b97bb4c442a549805dc8421e097ad3f72f5/update.go).
-Its [compiled default](https://github.com/tulir/whatsmeow/blob/c9d56b97bb4c442a549805dc8421e097ad3f72f5/store/clientpayload.go)
-was still `2.3000.1054751086`. ExWapp pins the reviewed Web version so
-connections require no extra HTTP request.
+`1059123268`. The [whatsmeow default](https://github.com/tulir/whatsmeow/blob/46e3a362c91994df9abbec43137b466f8ba323f0/store/clientpayload.go)
+remained `2.3000.1054751086`.
 
-The [upstream changes since 0.1.8](https://github.com/tulir/whatsmeow/compare/f9f3b1a41006e943fb35f90a72958c2415ec9a9c...c9d56b97bb4c442a549805dc8421e097ad3f72f5)
-add support for unwrapping bot forwards and sending metadata-only Facebook
-messages. ExWapp now reads bot forwards and invocations through the same
-decoder for live messages and history. The Facebook send path is outside
-ExWapp's scope. The token dictionary is unchanged and Protox 2.1.0 reproduced
-all 798 checked-in modules.
+The [upstream change since 0.1.9](https://github.com/tulir/whatsmeow/compare/c9d56b97bb4c442a549805dc8421e097ad3f72f5...46e3a362c91994df9abbec43137b466f8ba323f0)
+escapes the sticker pack ID in the query string built by `FetchStickerPack`.
+ExWapp does not call that endpoint. The protobuf definitions and binary token
+dictionary are unchanged.
 
 Run `scripts/update_wa_protos.sh` to refresh from upstream `main`. To reproduce
 the reviewed snapshot, pin the commit when running the updater.
 
 ```bash
-UPSTREAM_REF=c9d56b97bb4c442a549805dc8421e097ad3f72f5 scripts/update_wa_protos.sh
+UPSTREAM_REF=46e3a362c91994df9abbec43137b466f8ba323f0 scripts/update_wa_protos.sh
 ```
 
 The updater refuses to overwrite tracked changes in the upstream checkout.
@@ -56,6 +52,23 @@ locally for the same report. The script checks two independent sources.
 Differences or a failed fetch make the job fail. The report shows whatsmeow's
 compiled version separately so a difference between the two upstream sources
 can be reviewed.
+
+## Upstream review for ExWapp 0.1.9
+
+ExWapp 0.1.9 advertised `2.3000.1058754347` during registration and login. On
+2026-12-12 both [WhatsApp Web](https://web.whatsapp.com/) and its
+[service worker](https://web.whatsapp.com/sw.js) reported `client_revision`
+`1058754347`. This follows [whatsmeow's GetLatestVersion](https://github.com/tulir/whatsmeow/blob/c9d56b97bb4c442a549805dc8421e097ad3f72f5/update.go).
+Its [compiled default](https://github.com/tulir/whatsmeow/blob/c9d56b97bb4c442a549805dc8421e097ad3f72f5/store/clientpayload.go)
+was still `2.3000.1054751086`. ExWapp pins the reviewed Web version so
+connections require no extra HTTP request.
+
+The [upstream changes since 0.1.8](https://github.com/tulir/whatsmeow/compare/f9f3b1a41006e943fb35f90a72958c2415ec9a9c...c9d56b97bb4c442a549805dc8421e097ad3f72f5)
+add support for unwrapping bot forwards and sending metadata-only Facebook
+messages. ExWapp now reads bot forwards and invocations through the same
+decoder for live messages and history. The Facebook send path is outside
+ExWapp's scope. The token dictionary is unchanged and Protox 2.1.0 reproduced
+all 798 checked-in modules.
 
 ## Upstream review for ExWapp 0.1.8
 
