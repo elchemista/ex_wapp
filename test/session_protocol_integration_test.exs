@@ -1224,7 +1224,7 @@ defmodule ExWapp.SessionProtocolIntegrationTest do
 
     :ok = Transport.inject(ctx.conn, response)
     await(fn -> Store.get(ctx.store, :link_code_pairing)[:pairing_ref] == "current" end)
-    :ok = Transport.inject(ctx.conn, refresh.("manual", "current", "true"))
+    :ok = Transport.inject(ctx.conn, refresh.("manual", "current", "1"))
 
     assert_receive {:ex_wapp_qr, ^subscription,
                     {:pairing_code_refresh, %{force_manual_refresh: true}}}

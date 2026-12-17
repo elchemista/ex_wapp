@@ -122,10 +122,15 @@ defmodule ExWapp.Pairing.LinkCode do
 
   defp refresh_code(store, %Node{attrs: attrs} = registration) do
     with {:ok, ref} <- child_binary(registration, "link_code_pairing_ref"),
-         {:ok, pending} <- fetch_pending_request(Store.load!(store)) do
+         {:ok, data} <- Store.load(store),
+         {:ok, pending} <- fetch_pending_request(data) do
       case pending do
-        %{pairing_ref: ^ref} -> {:refresh, attrs["force_manual_refresh"] in [true, "true"]}
-        _other -> {:error, :link_code_reference_mismatch}
+        %{pairing_ref: ^ref} ->
+          {:refresh,
+           attrs["force_manual_refresh"] in [true, "1", "t", "T", "true", "TRUE", "True"]}
+
+        _other ->
+          {:error, :link_code_reference_mismatch}
       end
     end
   end
