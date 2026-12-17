@@ -10,6 +10,8 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
 
   @type t :: %__MODULE__{
           internalMetadata: binary() | nil,
+          promptTemplateMetadata: WAWebProtobufsAICommon.BotPromptTemplateMetadata.t() | nil,
+          responsePartMetadata: WAWebProtobufsAICommon.BotResponsePartMetadata.t() | nil,
           interjectionMetadata: WAWebProtobufsAICommon.BotInterjectionMetadata.t() | nil,
           responseStoppedByUser: boolean() | nil,
           botHistoryShareMetadata: WAWebProtobufsAICommon.BotHistoryShareMetadata.t() | nil,
@@ -62,6 +64,8 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
   defstruct internalMetadata: nil,
+            promptTemplateMetadata: nil,
+            responsePartMetadata: nil,
             interjectionMetadata: nil,
             responseStoppedByUser: nil,
             botHistoryShareMetadata: nil,
@@ -168,6 +172,8 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
                  {:message, WAWebProtobufsAICommon.BotPluginMetadata}},
                 {:progressIndicatorMetadata, 12, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsAICommon.BotProgressIndicatorMetadata}},
+                {:promptTemplateMetadata, 47, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsAICommon.BotPromptTemplateMetadata}},
                 {:pttPromptMetadata, 42, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsAICommon.BotPttPromptMetadata}},
                 {:regenerateMetadata, 32, :optional, {:scalar, nil},
@@ -178,6 +184,8 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
                  {:message, WAWebProtobufsAICommon.BotRenderingMetadata}},
                 {:resolvedToolCallMetadata, 40, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsAICommon.BotResolvedToolCallMetadata}},
+                {:responsePartMetadata, 46, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsAICommon.BotResponsePartMetadata}},
                 {:responseStoppedByUser, 44, :optional, {:scalar, false}, :bool},
                 {:richResponseSourcesMetadata, 19, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsAICommon.BotSourcesMetadata}},
@@ -248,6 +256,8 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
       def encode_internal!(msg) do
         {[], 0}
         |> encode_internalMetadata(msg)
+        |> encode_promptTemplateMetadata(msg)
+        |> encode_responsePartMetadata(msg)
         |> encode_interjectionMetadata(msg)
         |> encode_responseStoppedByUser(msg)
         |> encode_botHistoryShareMetadata(msg)
@@ -309,6 +319,48 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
 
           {["\xBA>", delimited_prefix, delimited | acc],
            acc_size + 2 + (byte_size(delimited_prefix) + byte_size(delimited))}
+      end
+    end
+
+    defp encode_promptTemplateMetadata({acc, acc_size}, msg) do
+      case :erlang.map_get(:promptTemplateMetadata, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsAICommon.BotPromptTemplateMetadata} =
+              child = :erlang.map_get(:promptTemplateMetadata, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsAICommon.BotPromptTemplateMetadata.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xFA\x02", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
+
+    defp encode_responsePartMetadata({acc, acc_size}, msg) do
+      case :erlang.map_get(:responsePartMetadata, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsAICommon.BotResponsePartMetadata} =
+              child = :erlang.map_get(:responsePartMetadata, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsAICommon.BotResponsePartMetadata.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xF2\x02", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
       end
     end
 
@@ -1197,6 +1249,10 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
           {:internalMetadata, &encode_internalMetadata/2, nil},
+          {:promptTemplateMetadata, &encode_promptTemplateMetadata/2,
+           WAWebProtobufsAICommon.BotPromptTemplateMetadata},
+          {:responsePartMetadata, &encode_responsePartMetadata/2,
+           WAWebProtobufsAICommon.BotResponsePartMetadata},
           {:interjectionMetadata, &encode_interjectionMetadata/2,
            WAWebProtobufsAICommon.BotInterjectionMetadata},
           {:responseStoppedByUser, &encode_responseStoppedByUser/2, nil},
@@ -1328,6 +1384,46 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
           <<"\xBA>", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)
             msg = %{msg | internalMetadata: delimited}
+            parse_key_value(rest, msg)
+
+          <<"\xFA\x02", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | promptTemplateMetadata:
+                  case :erlang.map_get(:promptTemplateMetadata, msg) do
+                    nil ->
+                      WAWebProtobufsAICommon.BotPromptTemplateMetadata.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsAICommon.BotPromptTemplateMetadata.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
+
+          <<"\xF2\x02", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | responsePartMetadata:
+                  case :erlang.map_get(:responsePartMetadata, msg) do
+                    nil ->
+                      WAWebProtobufsAICommon.BotResponsePartMetadata.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsAICommon.BotResponsePartMetadata.decode!(delimited)
+                      )
+                  end
+            }
+
             parse_key_value(rest, msg)
 
           <<"\xEA\x02", bytes::binary>> ->

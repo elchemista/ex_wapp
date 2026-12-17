@@ -4,7 +4,7 @@ defmodule ExWapp.Pairing do
   """
 
   alias ExWapp.{Binary, Log, Signal, Store}
-  alias ExWapp.Pairing.ADV
+  alias ExWapp.Pairing.{ADV, LinkCode}
   alias ExWapp.Signal.Keys
   require Logger
 
@@ -44,6 +44,13 @@ defmodule ExWapp.Pairing do
   @spec apply_node(state(), Binary.binary_node()) :: {state(), [term()]}
   def apply_node(state, %Binary.Node{tag: "iq", attrs: attrs, content: content}) do
     cond do
+      registration = link_code_registration(attrs, content) ->
+        case LinkCode.remember_reference(state.store, attrs["id"], registration) do
+          :ok -> {state, []}
+          {:error, {:missing_link_code_field, _field}} -> {state, []}
+          {:error, reason} -> {state, [{:error, {:link_code_pairing, reason}}]}
+        end
+
       pair_device = find_child(content, "pair-device") ->
         handle_pair_device(state, attrs, pair_device)
 
@@ -56,6 +63,11 @@ defmodule ExWapp.Pairing do
   end
 
   def apply_node(state, _other), do: {state, []}
+
+  defp link_code_registration(%{"type" => "result", "id" => id}, content) when is_binary(id),
+    do: find_child(content, "link_code_companion_reg")
+
+  defp link_code_registration(_attrs, _content), do: nil
 
   defp handle_pair_device(state, attrs, pair_device) do
     refs = extract_refs(state, pair_device)

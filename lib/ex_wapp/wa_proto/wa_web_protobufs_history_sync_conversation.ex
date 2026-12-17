@@ -9,6 +9,8 @@ defmodule WAWebProtobufsHistorySync.Conversation do
   end
 
   @type t :: %__MODULE__{
+          draft: WAWebProtobufsHistorySync.ConversationDraft.t() | nil,
+          unreadReplyToMyMessageCount: non_neg_integer() | nil,
           contactAccountEncryptionAttestationType: atom() | nil,
           nonE2EeType: integer() | nil,
           isWorkGroup: boolean() | nil,
@@ -80,7 +82,9 @@ defmodule WAWebProtobufsHistorySync.Conversation do
           ID: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct contactAccountEncryptionAttestationType: nil,
+  defstruct draft: nil,
+            unreadReplyToMyMessageCount: nil,
+            contactAccountEncryptionAttestationType: nil,
             nonE2EeType: nil,
             isWorkGroup: nil,
             groupRootKeys: [],
@@ -179,6 +183,8 @@ defmodule WAWebProtobufsHistorySync.Conversation do
                 {:disappearingMode, 17, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.DisappearingMode}},
                 {:displayName, 38, :optional, {:scalar, ""}, :string},
+                {:draft, 71, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsHistorySync.ConversationDraft}},
                 {:endOfHistoryTransfer, 8, :optional, {:scalar, false}, :bool},
                 {:endOfHistoryTransferType, 11, :optional,
                  {:scalar, :COMPLETE_BUT_MORE_MESSAGES_REMAIN_ON_PRIMARY},
@@ -235,6 +241,7 @@ defmodule WAWebProtobufsHistorySync.Conversation do
                 {:terminated, 30, :optional, {:scalar, false}, :bool},
                 {:unreadCount, 6, :optional, {:scalar, 0}, :uint32},
                 {:unreadMentionCount, 18, :optional, {:scalar, 0}, :uint32},
+                {:unreadReplyToMyMessageCount, 70, :optional, {:scalar, 0}, :uint32},
                 {:username, 43, :optional, {:scalar, ""}, :string},
                 {:wallpaper, 26, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsHistorySync.WallpaperSettings}}
@@ -291,6 +298,8 @@ defmodule WAWebProtobufsHistorySync.Conversation do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_draft(msg)
+        |> encode_unreadReplyToMyMessageCount(msg)
         |> encode_contactAccountEncryptionAttestationType(msg)
         |> encode_nonE2EeType(msg)
         |> encode_isWorkGroup(msg)
@@ -363,6 +372,48 @@ defmodule WAWebProtobufsHistorySync.Conversation do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_draft({acc, acc_size}, msg) do
+      case :erlang.map_get(:draft, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsHistorySync.ConversationDraft} =
+              child = :erlang.map_get(:draft, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsHistorySync.ConversationDraft.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xBA\x04", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
+
+    defp encode_unreadReplyToMyMessageCount({acc, acc_size}, msg) do
+      case :erlang.map_get(:unreadReplyToMyMessageCount, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            value = :erlang.map_get(:unreadReplyToMyMessageCount, msg)
+
+            value_bytes =
+              if value >= 0 do
+                Protox.Varint.encode(:erlang.band(value, 4_294_967_295))
+              else
+                Protox.Varint.encode(:erlang.band(value, 18_446_744_073_709_551_615))
+              end
+          )
+
+          {["\xB0\x04", value_bytes | acc], acc_size + 2 + byte_size(value_bytes)}
+      end
+    end
 
     defp encode_contactAccountEncryptionAttestationType({acc, acc_size}, msg) do
       case :erlang.map_get(:contactAccountEncryptionAttestationType, msg) do
@@ -1526,6 +1577,8 @@ defmodule WAWebProtobufsHistorySync.Conversation do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:draft, &encode_draft/2, WAWebProtobufsHistorySync.ConversationDraft},
+          {:unreadReplyToMyMessageCount, &encode_unreadReplyToMyMessageCount/2, nil},
           {:contactAccountEncryptionAttestationType,
            &encode_contactAccountEncryptionAttestationType/2, nil},
           {:nonE2EeType, &encode_nonE2EeType/2, nil},
@@ -1667,6 +1720,36 @@ defmodule WAWebProtobufsHistorySync.Conversation do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\xBA\x04", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | draft:
+                  case :erlang.map_get(:draft, msg) do
+                    nil ->
+                      WAWebProtobufsHistorySync.ConversationDraft.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsHistorySync.ConversationDraft.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
+
+          <<"\xB0\x04", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value
+            msg = %{msg | unreadReplyToMyMessageCount: value}
+            parse_key_value(rest, msg)
+
+          <<"\xB0\x04", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_uint32(bytes)
+            msg = %{msg | unreadReplyToMyMessageCount: value}
+            parse_key_value(rest, msg)
 
           <<"\xA8\x04", 0::1, varint_value::7, rest::binary>> ->
             value = WAWebProtobufsAea.NonE2EEAttestation.AccountType.decode(varint_value)

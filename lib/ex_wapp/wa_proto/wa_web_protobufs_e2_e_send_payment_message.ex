@@ -9,13 +9,15 @@ defmodule WAWebProtobufsE2E.SendPaymentMessage do
   end
 
   @type t :: %__MODULE__{
+          gift: WAWebProtobufsE2E.PaymentGift.t() | nil,
           transactionData: String.t() | nil,
           background: WAWebProtobufsE2E.PaymentBackground.t() | nil,
           requestMessageKey: WACommon.MessageKey.t() | nil,
           noteMessage: WAWebProtobufsE2E.Message.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct transactionData: nil,
+  defstruct gift: nil,
+            transactionData: nil,
             background: nil,
             requestMessageKey: nil,
             noteMessage: nil,
@@ -28,6 +30,7 @@ defmodule WAWebProtobufsE2E.SendPaymentMessage do
               [
                 {:background, 4, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.PaymentBackground}},
+                {:gift, 6, :optional, {:scalar, nil}, {:message, WAWebProtobufsE2E.PaymentGift}},
                 {:noteMessage, 2, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.Message}},
                 {:requestMessageKey, 3, :optional, {:scalar, nil},
@@ -86,6 +89,7 @@ defmodule WAWebProtobufsE2E.SendPaymentMessage do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_gift(msg)
         |> encode_transactionData(msg)
         |> encode_background(msg)
         |> encode_requestMessageKey(msg)
@@ -93,6 +97,23 @@ defmodule WAWebProtobufsE2E.SendPaymentMessage do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_gift({acc, acc_size}, msg) do
+      case :erlang.map_get(:gift, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsE2E.PaymentGift} = child = :erlang.map_get(:gift, msg)
+            {child_bytes, child_size} = WAWebProtobufsE2E.PaymentGift.encode_internal!(child)
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["2", child_size_bytes, child_bytes | acc],
+           acc_size + 1 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_transactionData({acc, acc_size}, msg) do
       case :erlang.map_get(:transactionData, msg) do
@@ -168,6 +189,7 @@ defmodule WAWebProtobufsE2E.SendPaymentMessage do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:gift, &encode_gift/2, WAWebProtobufsE2E.PaymentGift},
           {:transactionData, &encode_transactionData/2, nil},
           {:background, &encode_background/2, WAWebProtobufsE2E.PaymentBackground},
           {:requestMessageKey, &encode_requestMessageKey/2, WACommon.MessageKey},
@@ -224,6 +246,26 @@ defmodule WAWebProtobufsE2E.SendPaymentMessage do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"2", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | gift:
+                  case :erlang.map_get(:gift, msg) do
+                    nil ->
+                      WAWebProtobufsE2E.PaymentGift.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsE2E.PaymentGift.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
 
           <<"*", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

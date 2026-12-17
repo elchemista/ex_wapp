@@ -95,6 +95,12 @@ defmodule WAWebProtobufsWa6.ClientPayload.UserAgent.Platform do
 
   def encode(:AUTOMOTIVE), do: 41
 
+  def encode(:WAIL_ALEXA), do: 42
+
+  def encode(:WAIL_WAI), do: 43
+
+  def encode(:WAIL_WINDOWS), do: 44
+
   def encode(x), do: x
 
   @spec decode(integer()) :: atom() | integer()
@@ -114,6 +120,8 @@ defmodule WAWebProtobufsWa6.ClientPayload.UserAgent.Platform do
 
   def decode(13), do: :WINDOWS
 
+  def decode(42), do: :WAIL_ALEXA
+
   def decode(2), do: :WINDOWS_PHONE
 
   def decode(7), do: :PYTHON_CLIENT
@@ -123,6 +131,8 @@ defmodule WAWebProtobufsWa6.ClientPayload.UserAgent.Platform do
   def decode(31), do: :VRDEVICE
 
   def decode(8), do: :TIZEN
+
+  def decode(44), do: :WAIL_WINDOWS
 
   def decode(10), do: :SMB_ANDROID
 
@@ -147,6 +157,8 @@ defmodule WAWebProtobufsWa6.ClientPayload.UserAgent.Platform do
   def decode(20), do: :FBLITE_ANDROID
 
   def decode(6), do: :S60
+
+  def decode(43), do: :WAIL_WAI
 
   def decode(11), do: :KAIOS
 
@@ -228,7 +240,10 @@ defmodule WAWebProtobufsWa6.ClientPayload.UserAgent.Platform do
       {38, :WAIL},
       {39, :WORK_ANDROID},
       {40, :WORK_IOS},
-      {41, :AUTOMOTIVE}
+      {41, :AUTOMOTIVE},
+      {42, :WAIL_ALEXA},
+      {43, :WAIL_WAI},
+      {44, :WAIL_WINDOWS}
     ]
   end
 
@@ -317,6 +332,12 @@ defmodule WAWebProtobufsWa6.ClientPayload.UserAgent.Platform do
     def has_constant?(:WORK_IOS), do: true
 
     def has_constant?(:AUTOMOTIVE), do: true
+
+    def has_constant?(:WAIL_ALEXA), do: true
+
+    def has_constant?(:WAIL_WAI), do: true
+
+    def has_constant?(:WAIL_WINDOWS), do: true
 
     def has_constant?(_value), do: false
   )

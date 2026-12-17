@@ -9,6 +9,34 @@ Application developers should not build against the modules described here.
 The only supported application boundary is the `ExWapp` facade operating on a
 `%ExWapp.Client{}`.
 
+## Upstream review for ExWapp 0.1.11
+
+On 2026-12-17, both the WhatsApp Web page and its service worker reported
+`client_revision` `1059559109`. ExWapp advertises `2.3000.1059559109` during
+registration and login. The compiled whatsmeow default is `2.3000.1059353698`.
+[WhatsApp Web](https://web.whatsapp.com/) · [Service worker](https://web.whatsapp.com/sw.js) · [whatsmeow client payload](https://github.com/tulir/whatsmeow/blob/6986d8707c02e6ddda2962e6acc32cfe9d84243f/store/clientpayload.go)
+
+The upstream changes add draft synchronization, history metadata, app-state
+actions for labels and chat folders, and extra client platform values. The
+826 generated modules cover the schema entrypoints used by ExWapp and their
+imports. Standalone AI TEE, attestation, group encryption key, Armadillo and
+Labyrinth schemas are outside those entrypoints. ExWapp also decodes `:` in
+packed `NIBBLE_8` values and surfaces phone pairing refresh requests tied to
+the active registration reference.
+[Upstream changes since 0.1.10](https://github.com/tulir/whatsmeow/compare/46e3a362c91994df9abbec43137b466f8ba323f0...6986d8707c02e6ddda2962e6acc32cfe9d84243f)
+
+Run `scripts/update_wa_protos.sh` to refresh from upstream `main`. To reproduce
+the reviewed snapshot, pin the commit when running the updater.
+
+```bash
+UPSTREAM_REF=6986d8707c02e6ddda2962e6acc32cfe9d84243f scripts/update_wa_protos.sh
+```
+
+The updater refuses to overwrite tracked changes in the upstream checkout.
+`SKIP_FETCH=1` uses that checkout directly. The updater runs E2E, media,
+history, sync-action and snapshot wire tests. Run the full suite and
+maintained-code coverage afterward. Live pairing requires a WhatsApp account.
+
 ## Upstream review for ExWapp 0.1.10
 
 ExWapp advertises `2.3000.1059123268` during registration and login. On
@@ -21,18 +49,6 @@ The [upstream change since 0.1.9](https://github.com/tulir/whatsmeow/compare/c9d
 escapes the sticker pack ID in the query string built by `FetchStickerPack`.
 ExWapp does not call that endpoint. The protobuf definitions and binary token
 dictionary are unchanged.
-
-Run `scripts/update_wa_protos.sh` to refresh from upstream `main`. To reproduce
-the reviewed snapshot, pin the commit when running the updater.
-
-```bash
-UPSTREAM_REF=46e3a362c91994df9abbec43137b466f8ba323f0 scripts/update_wa_protos.sh
-```
-
-The updater refuses to overwrite tracked changes in the upstream checkout.
-`SKIP_FETCH=1` uses that checkout directly. The updater runs E2E, media,
-history, sync-action and snapshot wire tests. Run the full suite and
-maintained-code coverage afterward. Live pairing requires a WhatsApp account.
 
 ## Weekly protocol check
 

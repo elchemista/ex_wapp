@@ -9,6 +9,7 @@ defmodule WAWebProtobufsE2E.ContextInfo.FeatureEligibilities do
   end
 
   @type t :: %__MODULE__{
+          canReceivePersonalizedQuickReplyEmojis: boolean() | nil,
           canReceiveMultiReact: boolean() | nil,
           canBeReshared: boolean() | nil,
           canRequestFeedback: boolean() | nil,
@@ -16,7 +17,8 @@ defmodule WAWebProtobufsE2E.ContextInfo.FeatureEligibilities do
           cannotBeReactedTo: boolean() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct canReceiveMultiReact: nil,
+  defstruct canReceivePersonalizedQuickReplyEmojis: nil,
+            canReceiveMultiReact: nil,
             canBeReshared: nil,
             canRequestFeedback: nil,
             cannotBeRanked: nil,
@@ -30,6 +32,7 @@ defmodule WAWebProtobufsE2E.ContextInfo.FeatureEligibilities do
               [
                 {:canBeReshared, 4, :optional, {:scalar, false}, :bool},
                 {:canReceiveMultiReact, 5, :optional, {:scalar, false}, :bool},
+                {:canReceivePersonalizedQuickReplyEmojis, 6, :optional, {:scalar, false}, :bool},
                 {:canRequestFeedback, 3, :optional, {:scalar, false}, :bool},
                 {:cannotBeRanked, 2, :optional, {:scalar, false}, :bool},
                 {:cannotBeReactedTo, 1, :optional, {:scalar, false}, :bool}
@@ -86,6 +89,7 @@ defmodule WAWebProtobufsE2E.ContextInfo.FeatureEligibilities do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_canReceivePersonalizedQuickReplyEmojis(msg)
         |> encode_canReceiveMultiReact(msg)
         |> encode_canBeReshared(msg)
         |> encode_canRequestFeedback(msg)
@@ -94,6 +98,22 @@ defmodule WAWebProtobufsE2E.ContextInfo.FeatureEligibilities do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_canReceivePersonalizedQuickReplyEmojis({acc, acc_size}, msg) do
+      case :erlang.map_get(:canReceivePersonalizedQuickReplyEmojis, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          {[
+             "0",
+             Protox.Encode.encode_bool(
+               :erlang.map_get(:canReceivePersonalizedQuickReplyEmojis, msg)
+             )
+             | acc
+           ], acc_size + 1 + 1}
+      end
+    end
 
     defp encode_canReceiveMultiReact({acc, acc_size}, msg) do
       case :erlang.map_get(:canReceiveMultiReact, msg) do
@@ -153,6 +173,8 @@ defmodule WAWebProtobufsE2E.ContextInfo.FeatureEligibilities do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:canReceivePersonalizedQuickReplyEmojis,
+           &encode_canReceivePersonalizedQuickReplyEmojis/2, nil},
           {:canReceiveMultiReact, &encode_canReceiveMultiReact/2, nil},
           {:canBeReshared, &encode_canBeReshared/2, nil},
           {:canRequestFeedback, &encode_canRequestFeedback/2, nil},
@@ -210,6 +232,16 @@ defmodule WAWebProtobufsE2E.ContextInfo.FeatureEligibilities do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"0", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value != 0
+            msg = %{msg | canReceivePersonalizedQuickReplyEmojis: value}
+            parse_key_value(rest, msg)
+
+          <<"0", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_bool(bytes)
+            msg = %{msg | canReceivePersonalizedQuickReplyEmojis: value}
+            parse_key_value(rest, msg)
 
           <<"(", 0::1, varint_value::7, rest::binary>> ->
             value = varint_value != 0

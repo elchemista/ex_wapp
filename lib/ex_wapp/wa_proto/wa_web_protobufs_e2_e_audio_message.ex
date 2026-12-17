@@ -9,6 +9,7 @@ defmodule WAWebProtobufsE2E.AudioMessage do
   end
 
   @type t :: %__MODULE__{
+          caption: String.t() | nil,
           accessibilityLabel: String.t() | nil,
           viewOnce: boolean() | nil,
           backgroundArgb: integer() | nil,
@@ -27,7 +28,8 @@ defmodule WAWebProtobufsE2E.AudioMessage do
           URL: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct accessibilityLabel: nil,
+  defstruct caption: nil,
+            accessibilityLabel: nil,
             viewOnce: nil,
             backgroundArgb: nil,
             waveform: nil,
@@ -54,6 +56,7 @@ defmodule WAWebProtobufsE2E.AudioMessage do
                 {:URL, 1, :optional, {:scalar, ""}, :string},
                 {:accessibilityLabel, 22, :optional, {:scalar, ""}, :string},
                 {:backgroundArgb, 20, :optional, {:scalar, 0}, :fixed32},
+                {:caption, 24, :optional, {:scalar, ""}, :string},
                 {:contextInfo, 17, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.ContextInfo}},
                 {:directPath, 9, :optional, {:scalar, ""}, :string},
@@ -120,6 +123,7 @@ defmodule WAWebProtobufsE2E.AudioMessage do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_caption(msg)
         |> encode_accessibilityLabel(msg)
         |> encode_viewOnce(msg)
         |> encode_backgroundArgb(msg)
@@ -139,6 +143,22 @@ defmodule WAWebProtobufsE2E.AudioMessage do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_caption({acc, acc_size}, msg) do
+      case :erlang.map_get(:caption, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            delimited = :erlang.map_get(:caption, msg)
+            delimited_prefix = Protox.Encode.encode_string_prefix(delimited)
+          )
+
+          {["\xC2\x01", delimited_prefix, delimited | acc],
+           acc_size + 2 + (byte_size(delimited_prefix) + byte_size(delimited))}
+      end
+    end
 
     defp encode_accessibilityLabel({acc, acc_size}, msg) do
       case :erlang.map_get(:accessibilityLabel, msg) do
@@ -389,6 +409,7 @@ defmodule WAWebProtobufsE2E.AudioMessage do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:caption, &encode_caption/2, nil},
           {:accessibilityLabel, &encode_accessibilityLabel/2, nil},
           {:viewOnce, &encode_viewOnce/2, nil},
           {:backgroundArgb, &encode_backgroundArgb/2, nil},
@@ -457,6 +478,11 @@ defmodule WAWebProtobufsE2E.AudioMessage do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\xC2\x01", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+            msg = %{msg | caption: Protox.Decode.validate_string!(delimited)}
+            parse_key_value(rest, msg)
 
           <<"\xB2\x01", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

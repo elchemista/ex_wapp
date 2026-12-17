@@ -41,6 +41,10 @@ defmodule WAWebProtobufsE2E.ContextInfo.PairedMediaType do
 
   def encode(:ORIGINAL_IMAGE_CHILD), do: 14
 
+  def encode(:STREAMED_HEVC_VIDEO_CHILD), do: 15
+
+  def encode(:AVIF_IMAGE_CHILD), do: 16
+
   def encode(x), do: x
 
   @spec decode(integer()) :: atom() | integer()
@@ -74,6 +78,10 @@ defmodule WAWebProtobufsE2E.ContextInfo.PairedMediaType do
 
   def decode(14), do: :ORIGINAL_IMAGE_CHILD
 
+  def decode(15), do: :STREAMED_HEVC_VIDEO_CHILD
+
+  def decode(16), do: :AVIF_IMAGE_CHILD
+
   def decode(x), do: x
 
   @spec constants() :: [{integer(), atom()}]
@@ -93,7 +101,9 @@ defmodule WAWebProtobufsE2E.ContextInfo.PairedMediaType do
       {11, :STREAMED_VIDEO_PARENT},
       {12, :STREAMED_VIDEO_CHILD},
       {13, :ORIGINAL_VIDEO_CHILD},
-      {14, :ORIGINAL_IMAGE_CHILD}
+      {14, :ORIGINAL_IMAGE_CHILD},
+      {15, :STREAMED_HEVC_VIDEO_CHILD},
+      {16, :AVIF_IMAGE_CHILD}
     ]
   end
 
@@ -128,6 +138,10 @@ defmodule WAWebProtobufsE2E.ContextInfo.PairedMediaType do
     def has_constant?(:ORIGINAL_VIDEO_CHILD), do: true
 
     def has_constant?(:ORIGINAL_IMAGE_CHILD), do: true
+
+    def has_constant?(:STREAMED_HEVC_VIDEO_CHILD), do: true
+
+    def has_constant?(:AVIF_IMAGE_CHILD), do: true
 
     def has_constant?(_value), do: false
   )

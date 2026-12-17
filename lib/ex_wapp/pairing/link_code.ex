@@ -40,6 +40,7 @@ defmodule ExWapp.Pairing.LinkCode do
   A custom code follows the upstream contract: it must be exactly eight bytes.
   When omitted, five random bytes are encoded with WhatsApp's Crockford
   alphabet, producing an eight-character code.
+  Set `:show_push_notification` to `false` when replacing a code.
   """
   @spec request(Store.t(), String.t(), keyword(), map()) ::
           {:ok, request_result()} | {:error, term()}
@@ -49,6 +50,7 @@ defmodule ExWapp.Pairing.LinkCode do
       when is_binary(phone) and is_list(opts) and is_map(runtime_cfg) do
     with {:ok, normalized_phone} <- normalize_phone(phone),
          {:ok, code} <- build_pairing_code(Keyword.get(opts, :custom_code)),
+         {:ok, show_push_notification} <- show_push_notification(opts),
          data when is_map(data) <- Store.load!(store),
          :ok <- ensure_unpaired(data),
          {:ok, identity} <- fetch_identity_keypair(data),
@@ -63,6 +65,7 @@ defmodule ExWapp.Pairing.LinkCode do
              request_id,
              wrapped,
              noise_public,
+             show_push_notification,
              runtime_cfg
            ),
          updated_data <-
@@ -85,6 +88,53 @@ defmodule ExWapp.Pairing.LinkCode do
 
   def request(_store, _phone, _opts, _runtime_cfg), do: {:error, :invalid_link_code_request}
 
+  @doc false
+  @spec remember_reference(Store.t(), String.t(), Node.t()) :: :ok | {:error, term()}
+  def remember_reference(store, request_id, registration) do
+    with {:ok, ref} <- child_binary(registration, "link_code_pairing_ref"),
+         :ok <- ensure_length(ref, :non_empty, :pairing_ref) do
+      Store.transaction(store, fn
+        %{link_code_pairing: %{status: :pending, request_id: ^request_id} = pending} = data
+        when not is_map_key(pending, :pairing_ref) or pending.pairing_ref == :awaiting_reply ->
+          put_in(data.link_code_pairing[:pairing_ref], ref)
+
+        data ->
+          data
+      end)
+    end
+  end
+
+  @doc "Handles a request to refresh the current code or complete phone-number pairing."
+  @spec handle_notification(Store.t(), Node.t()) ::
+          {:refresh, boolean()} | {:ok, finish_result()} | {:error, term()}
+  def handle_notification(store, %Node{} = notification) do
+    case registration_node(notification) do
+      {:ok, %Node{attrs: %{"stage" => "refresh_code"}} = registration} ->
+        refresh_code(store, registration)
+
+      {:ok, registration} ->
+        finish(store, registration)
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp refresh_code(store, %Node{attrs: attrs} = registration) do
+    with {:ok, ref} <- child_binary(registration, "link_code_pairing_ref"),
+         {:ok, data} <- Store.load(store),
+         {:ok, pending} <- fetch_pending_request(data) do
+      case pending do
+        %{pairing_ref: ^ref} ->
+          {:refresh,
+           attrs["force_manual_refresh"] in [true, "1", "t", "T", "true", "TRUE", "True"]}
+
+        _other ->
+          {:error, :link_code_reference_mismatch}
+      end
+    end
+  end
+
   @doc """
   Completes a pending link-code pairing from a server notification.
 
@@ -104,6 +154,7 @@ defmodule ExWapp.Pairing.LinkCode do
          :ok <- ensure_length(wrapped_primary_ephemeral, 80, :wrapped_primary_ephemeral),
          data when is_map(data) <- Store.load!(store),
          {:ok, pending} <- fetch_pending_request(data),
+         :ok <- verify_reference(pending, ref),
          {:ok, identity} <- fetch_identity_keypair(data),
          {:ok, code_pairing_public} <-
            unwrap_primary_ephemeral(wrapped_primary_ephemeral, pending.code),
@@ -208,6 +259,13 @@ defmodule ExWapp.Pairing.LinkCode do
 
   defp build_pairing_code(_code), do: {:error, :custom_pairing_code_must_be_8_chars}
 
+  defp show_push_notification(opts) do
+    case Keyword.get(opts, :show_push_notification, true) do
+      value when is_boolean(value) -> {:ok, value}
+      _other -> {:error, :invalid_show_push_notification}
+    end
+  end
+
   defp ensure_unpaired(data) do
     paired_jid = get_in(data, [:pairing, :device, :jid]) || get_in(data, [:client_info, :jid])
 
@@ -247,6 +305,10 @@ defmodule ExWapp.Pairing.LinkCode do
 
   defp fetch_pending_request(_data), do: {:error, :link_code_not_pending}
 
+  defp verify_reference(%{pairing_ref: ref}, ref), do: :ok
+  defp verify_reference(%{pairing_ref: _}, _ref), do: {:error, :link_code_reference_mismatch}
+  defp verify_reference(_pending, _ref), do: :ok
+
   defp valid_keypair?(%{
          public: <<_::binary-size(32)>>,
          private: <<_::binary-size(32)>>
@@ -264,6 +326,12 @@ defmodule ExWapp.Pairing.LinkCode do
       ephemeral_key: ephemeral_key,
       requested_at: System.system_time(:second)
     }
+
+    pending =
+      case Map.get(data, :link_code_pairing) do
+        %{status: :pending, pairing_ref: _} -> Map.put(pending, :pairing_ref, :awaiting_reply)
+        _other -> pending
+      end
 
     data
     |> Map.put(:identity, identity)
@@ -350,6 +418,7 @@ defmodule ExWapp.Pairing.LinkCode do
          request_id,
          wrapped,
          noise_public,
+         show_push_notification,
          runtime_cfg
        ) do
     registration = %Node{
@@ -357,7 +426,7 @@ defmodule ExWapp.Pairing.LinkCode do
       attrs: %{
         "jid" => jid,
         "stage" => "companion_hello",
-        "should_show_push_notification" => "true"
+        "should_show_push_notification" => to_string(show_push_notification)
       },
       content: [
         child("link_code_pairing_wrapped_companion_ephemeral_pub", wrapped),

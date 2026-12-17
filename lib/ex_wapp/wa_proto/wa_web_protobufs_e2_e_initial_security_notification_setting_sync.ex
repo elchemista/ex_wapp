@@ -9,16 +9,20 @@ defmodule WAWebProtobufsE2E.InitialSecurityNotificationSettingSync do
   end
 
   @type t :: %__MODULE__{
+          initialAppTheme: integer() | nil,
           securityNotificationEnabled: boolean() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct securityNotificationEnabled: nil, __uf__: []
+  defstruct initialAppTheme: nil, securityNotificationEnabled: nil, __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
               WAWebProtobufsE2E.InitialSecurityNotificationSettingSync,
               :proto2,
-              [{:securityNotificationEnabled, 1, :optional, {:scalar, false}, :bool}],
+              [
+                {:initialAppTheme, 2, :optional, {:scalar, 0}, :int32},
+                {:securityNotificationEnabled, 1, :optional, {:scalar, false}, :bool}
+              ],
               %{
                 cc_enable_arenas: nil,
                 cc_generic_services: nil,
@@ -70,9 +74,33 @@ defmodule WAWebProtobufsE2E.InitialSecurityNotificationSettingSync do
 
       @doc false
       def encode_internal!(msg) do
-        {[], 0} |> encode_securityNotificationEnabled(msg) |> encode_unknown_fields(msg)
+        {[], 0}
+        |> encode_initialAppTheme(msg)
+        |> encode_securityNotificationEnabled(msg)
+        |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_initialAppTheme({acc, acc_size}, msg) do
+      case :erlang.map_get(:initialAppTheme, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            value = :erlang.map_get(:initialAppTheme, msg)
+
+            value_bytes =
+              if value >= 0 do
+                Protox.Varint.encode(:erlang.band(value, 4_294_967_295))
+              else
+                Protox.Varint.encode(:erlang.band(value, 18_446_744_073_709_551_615))
+              end
+          )
+
+          {["\x10", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
+      end
+    end
 
     defp encode_securityNotificationEnabled({acc, acc_size}, msg) do
       case :erlang.map_get(:securityNotificationEnabled, msg) do
@@ -90,6 +118,7 @@ defmodule WAWebProtobufsE2E.InitialSecurityNotificationSettingSync do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:initialAppTheme, &encode_initialAppTheme/2, nil},
           {:securityNotificationEnabled, &encode_securityNotificationEnabled/2, nil}
         ])
       end
@@ -143,6 +172,16 @@ defmodule WAWebProtobufsE2E.InitialSecurityNotificationSettingSync do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\x10", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value
+            msg = %{msg | initialAppTheme: value}
+            parse_key_value(rest, msg)
+
+          <<"\x10", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_int32(bytes)
+            msg = %{msg | initialAppTheme: value}
+            parse_key_value(rest, msg)
 
           <<"\b", 0::1, varint_value::7, rest::binary>> ->
             value = varint_value != 0

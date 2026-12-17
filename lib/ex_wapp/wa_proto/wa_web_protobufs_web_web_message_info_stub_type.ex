@@ -545,7 +545,11 @@ defmodule WAWebProtobufsWeb.WebMessageInfo.StubType do
 
   def encode(:POLL_ADDED_OPTION_REMOVED), do: 291
 
+  def encode(:POLL_OPTION_ADDED), do: 292
+
   def encode(:GROUP_CUSTOM_REACTIONS), do: 293
+
+  def encode(:SCHEDULED_MESSAGE_DELETED), do: 294
 
   def encode(x), do: x
 
@@ -836,6 +840,8 @@ defmodule WAWebProtobufsWeb.WebMessageInfo.StubType do
 
   def decode(76), do: :BLUE_MSG_BSP_FB_TO_BSP_PREMISE
 
+  def decode(294), do: :SCHEDULED_MESSAGE_DELETED
+
   def decode(260), do: :BIZ_AI_LEARNING_DISABLED_DISCLOSURE
 
   def decode(126), do: :BIZ_PRIVACY_MODE_INIT_FB
@@ -1015,6 +1021,8 @@ defmodule WAWebProtobufsWeb.WebMessageInfo.StubType do
   def decode(77), do: :BLUE_MSG_BSP_FB_TO_SELF_FB
 
   def decode(27), do: :GROUP_PARTICIPANT_ADD
+
+  def decode(292), do: :POLL_OPTION_ADDED
 
   def decode(251), do: :GROUP_DEFAULT_SUB_GROUP_DEMOTE
 
@@ -1358,7 +1366,9 @@ defmodule WAWebProtobufsWeb.WebMessageInfo.StubType do
       {289, :SPLIT_PAYMENT_MARKED_AS_PAID},
       {290, :POLL_OPTIONS_REMOVED},
       {291, :POLL_ADDED_OPTION_REMOVED},
-      {293, :GROUP_CUSTOM_REACTIONS}
+      {292, :POLL_OPTION_ADDED},
+      {293, :GROUP_CUSTOM_REACTIONS},
+      {294, :SCHEDULED_MESSAGE_DELETED}
     ]
   end
 
@@ -1898,7 +1908,11 @@ defmodule WAWebProtobufsWeb.WebMessageInfo.StubType do
 
     def has_constant?(:POLL_ADDED_OPTION_REMOVED), do: true
 
+    def has_constant?(:POLL_OPTION_ADDED), do: true
+
     def has_constant?(:GROUP_CUSTOM_REACTIONS), do: true
+
+    def has_constant?(:SCHEDULED_MESSAGE_DELETED), do: true
 
     def has_constant?(_value), do: false
   )

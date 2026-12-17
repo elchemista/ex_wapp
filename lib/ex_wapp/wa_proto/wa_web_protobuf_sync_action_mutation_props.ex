@@ -201,6 +201,14 @@ defmodule WAWebProtobufSyncAction.MutationProps do
 
   def encode(:HATCH_CVM_SECRET_ACTION), do: 101
 
+  def encode(:BUSINESS_FOLDER_CHAT_PREFERENCE_ACTION), do: 102
+
+  def encode(:TEE_CLUSTER_ASSIGNMENT_ACTION), do: 103
+
+  def encode(:CHANNELS_FOLDER_CHAT_PREFERENCE_ACTION), do: 104
+
+  def encode(:LABEL_SCHEDULE_ACTION), do: 105
+
   def encode(:SHARE_OWN_PN), do: 10001
 
   def encode(:BUSINESS_BROADCAST_ACTION), do: 10002
@@ -272,7 +280,11 @@ defmodule WAWebProtobufSyncAction.MutationProps do
 
   def decode(65), do: :BUSINESS_BROADCAST_ASSOCIATION_ACTION
 
+  def decode(104), do: :CHANNELS_FOLDER_CHAT_PREFERENCE_ACTION
+
   def decode(31), do: :NUX_ACTION
+
+  def decode(105), do: :LABEL_SCHEDULE_ACTION
 
   def decode(70), do: :MUSIC_USER_ID_ACTION
 
@@ -291,6 +303,8 @@ defmodule WAWebProtobufSyncAction.MutationProps do
   def decode(49), do: :CUSTOM_PAYMENT_METHODS_ACTION
 
   def decode(79), do: :OUT_CONTACT_ACTION
+
+  def decode(103), do: :TEE_CLUSTER_ASSIGNMENT_ACTION
 
   def decode(71), do: :STATUS_POST_OPT_IN_NOTIFICATION_PREFERENCES_ACTION
 
@@ -391,6 +405,8 @@ defmodule WAWebProtobufSyncAction.MutationProps do
   def decode(26), do: :ANDROID_UNSUPPORTED_ACTIONS
 
   def decode(51), do: :CHAT_LOCK_SETTINGS
+
+  def decode(102), do: :BUSINESS_FOLDER_CHAT_PREFERENCE_ACTION
 
   def decode(22), do: :DELETE_CHAT_ACTION
 
@@ -506,6 +522,10 @@ defmodule WAWebProtobufSyncAction.MutationProps do
       {99, :COMMUNITY_NESTING_STATE_ACTION},
       {100, :SHARED_DEVICE_SECRET_ACTION},
       {101, :HATCH_CVM_SECRET_ACTION},
+      {102, :BUSINESS_FOLDER_CHAT_PREFERENCE_ACTION},
+      {103, :TEE_CLUSTER_ASSIGNMENT_ACTION},
+      {104, :CHANNELS_FOLDER_CHAT_PREFERENCE_ACTION},
+      {105, :LABEL_SCHEDULE_ACTION},
       {10001, :SHARE_OWN_PN},
       {10002, :BUSINESS_BROADCAST_ACTION},
       {10003, :AI_THREAD_DELETE_ACTION}
@@ -703,6 +723,14 @@ defmodule WAWebProtobufSyncAction.MutationProps do
     def has_constant?(:SHARED_DEVICE_SECRET_ACTION), do: true
 
     def has_constant?(:HATCH_CVM_SECRET_ACTION), do: true
+
+    def has_constant?(:BUSINESS_FOLDER_CHAT_PREFERENCE_ACTION), do: true
+
+    def has_constant?(:TEE_CLUSTER_ASSIGNMENT_ACTION), do: true
+
+    def has_constant?(:CHANNELS_FOLDER_CHAT_PREFERENCE_ACTION), do: true
+
+    def has_constant?(:LABEL_SCHEDULE_ACTION), do: true
 
     def has_constant?(:SHARE_OWN_PN), do: true
 

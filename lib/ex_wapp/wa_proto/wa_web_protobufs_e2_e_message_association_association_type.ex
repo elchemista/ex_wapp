@@ -61,6 +61,10 @@ defmodule WAWebProtobufsE2E.MessageAssociation.AssociationType do
 
   def encode(:ORIGINAL_IMAGE_DUAL_UPLOAD), do: 24
 
+  def encode(:STREAMED_HEVC_VIDEO_DUAL_UPLOAD), do: 25
+
+  def encode(:AVIF_IMAGE_DUAL_UPLOAD), do: 26
+
   def encode(x), do: x
 
   @spec decode(integer()) :: atom() | integer()
@@ -114,6 +118,10 @@ defmodule WAWebProtobufsE2E.MessageAssociation.AssociationType do
 
   def decode(24), do: :ORIGINAL_IMAGE_DUAL_UPLOAD
 
+  def decode(25), do: :STREAMED_HEVC_VIDEO_DUAL_UPLOAD
+
+  def decode(26), do: :AVIF_IMAGE_DUAL_UPLOAD
+
   def decode(x), do: x
 
   @spec constants() :: [{integer(), atom()}]
@@ -143,7 +151,9 @@ defmodule WAWebProtobufsE2E.MessageAssociation.AssociationType do
       {21, :AV1_VIDEO_DUAL_UPLOAD},
       {22, :STREAMED_HD_VIDEO_DUAL_UPLOAD},
       {23, :ORIGINAL_VIDEO_DUAL_UPLOAD},
-      {24, :ORIGINAL_IMAGE_DUAL_UPLOAD}
+      {24, :ORIGINAL_IMAGE_DUAL_UPLOAD},
+      {25, :STREAMED_HEVC_VIDEO_DUAL_UPLOAD},
+      {26, :AVIF_IMAGE_DUAL_UPLOAD}
     ]
   end
 
@@ -198,6 +208,10 @@ defmodule WAWebProtobufsE2E.MessageAssociation.AssociationType do
     def has_constant?(:ORIGINAL_VIDEO_DUAL_UPLOAD), do: true
 
     def has_constant?(:ORIGINAL_IMAGE_DUAL_UPLOAD), do: true
+
+    def has_constant?(:STREAMED_HEVC_VIDEO_DUAL_UPLOAD), do: true
+
+    def has_constant?(:AVIF_IMAGE_DUAL_UPLOAD), do: true
 
     def has_constant?(_value), do: false
   )

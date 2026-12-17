@@ -10,16 +10,11 @@ defmodule WAWebProtobufsE2E.GroupRootKeyShareEntry do
 
   @type t :: %__MODULE__{
           createdTimestampMS: integer() | nil,
-          expiryTimestampMS: integer() | nil,
           keyID: String.t() | nil,
           groupRootKey: binary() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct createdTimestampMS: nil,
-            expiryTimestampMS: nil,
-            keyID: nil,
-            groupRootKey: nil,
-            __uf__: []
+  defstruct createdTimestampMS: nil, keyID: nil, groupRootKey: nil, __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
@@ -27,7 +22,6 @@ defmodule WAWebProtobufsE2E.GroupRootKeyShareEntry do
               :proto2,
               [
                 {:createdTimestampMS, 4, :optional, {:scalar, 0}, :int64},
-                {:expiryTimestampMS, 3, :optional, {:scalar, 0}, :int64},
                 {:groupRootKey, 1, :optional, {:scalar, ""}, :bytes},
                 {:keyID, 2, :optional, {:scalar, ""}, :string}
               ],
@@ -84,7 +78,6 @@ defmodule WAWebProtobufsE2E.GroupRootKeyShareEntry do
       def encode_internal!(msg) do
         {[], 0}
         |> encode_createdTimestampMS(msg)
-        |> encode_expiryTimestampMS(msg)
         |> encode_keyID(msg)
         |> encode_groupRootKey(msg)
         |> encode_unknown_fields(msg)
@@ -103,21 +96,6 @@ defmodule WAWebProtobufsE2E.GroupRootKeyShareEntry do
             )
 
           {[" ", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
-      end
-    end
-
-    defp encode_expiryTimestampMS({acc, acc_size}, msg) do
-      case :erlang.map_get(:expiryTimestampMS, msg) do
-        nil ->
-          {acc, acc_size}
-
-        _value ->
-          value_bytes =
-            Protox.Varint.encode(
-              :erlang.band(:erlang.map_get(:expiryTimestampMS, msg), 18_446_744_073_709_551_615)
-            )
-
-          {["\x18", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
       end
     end
 
@@ -157,7 +135,6 @@ defmodule WAWebProtobufsE2E.GroupRootKeyShareEntry do
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
           {:createdTimestampMS, &encode_createdTimestampMS/2, nil},
-          {:expiryTimestampMS, &encode_expiryTimestampMS/2, nil},
           {:keyID, &encode_keyID/2, nil},
           {:groupRootKey, &encode_groupRootKey/2, nil}
         ])
@@ -221,16 +198,6 @@ defmodule WAWebProtobufsE2E.GroupRootKeyShareEntry do
           <<" ", bytes::binary>> ->
             {value, rest} = Protox.Decode.parse_int64(bytes)
             msg = %{msg | createdTimestampMS: value}
-            parse_key_value(rest, msg)
-
-          <<"\x18", 0::1, varint_value::7, rest::binary>> ->
-            value = varint_value
-            msg = %{msg | expiryTimestampMS: value}
-            parse_key_value(rest, msg)
-
-          <<"\x18", bytes::binary>> ->
-            {value, rest} = Protox.Decode.parse_int64(bytes)
-            msg = %{msg | expiryTimestampMS: value}
             parse_key_value(rest, msg)
 
           <<"\x12", bytes::binary>> ->

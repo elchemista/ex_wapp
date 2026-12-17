@@ -107,7 +107,8 @@ defmodule ExWapp do
 
   Invoke it after `connect/1` when the transport is ready for pairing. The
   returned code is entered in WhatsApp under **Link a device with phone
-  number**.
+  number**. Set `show_push_notification: false` to request a replacement code
+  without sending another push notification to the phone.
   """
   @spec request_pairing_code(GenServer.server(), String.t(), keyword()) ::
           {:ok, String.t()} | {:error, term()}
@@ -126,6 +127,7 @@ defmodule ExWapp do
 
     * `{:code, data}` - New QR code payload to display (codes expire periodically)
     * `{:pairing_code, code}` - Phone-number pairing code requested through `request_pairing_code/3`
+    * `{:pairing_code_refresh, %{force_manual_refresh: manual?}}` - The phone requested a new code. Wait for user input when `manual?` is true.
     * `:success` - Successfully paired with phone
     * `{:error, reason}` - Pairing failed
 

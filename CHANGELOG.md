@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.11 — 2026-12-17
+
+### Changed
+
+- Advertise WhatsApp Web `2.3000.1059559109` during registration and login,
+  verified against the page and service worker.
+- Advance the weekly protocol check to whatsmeow `6986d87` and regenerate
+  826 Protox modules for messaging, history, app state and the client payload.
+- Update the documentation dependency Earmark Parser to 1.4.48.
+
+### Fixed
+
+- Decode colons in packed binary stanza values.
+- Surface phone-number pairing code refresh requests for the active pairing
+  reference. Applications can request a replacement without another push
+  notification.
+
 ## 0.1.10 — 2026-12-15
 
 ### Changed

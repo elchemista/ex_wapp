@@ -742,6 +742,15 @@ defmodule ExWapp.Session.Worker.NodeHandler do
 
   defp handle_pairing_action({:status, :success}, state), do: notify_qr(state, :success)
 
+  defp handle_pairing_action({:pairing_code_refresh, details} = event, state) do
+    notify_qr(state, event)
+
+    Subscribers.broadcast_lifecycle(
+      state.session_id,
+      {:ex_wapp_session, :pairing_code_refresh, details}
+    )
+  end
+
   defp handle_pairing_action({:pairing_success, :link_code, jid}, state) do
     Subscribers.broadcast_lifecycle(
       Map.get(state, :session_id),

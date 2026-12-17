@@ -9,6 +9,10 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
   end
 
   @type t :: %__MODULE__{
+          companionRecoveryKeyDistribution:
+            WAWebProtobufsE2E.CompanionRecoveryKeyDistribution.t() | nil,
+          draftMessageSync: WAWebProtobufsE2E.DraftMessageSync.t() | nil,
+          messageEditDisplayType: atom() | nil,
           groupRootKeyShare: WAWebProtobufsE2E.GroupRootKeyShare.t() | nil,
           membershipFormKeyFingerprintVerification:
             WAWebProtobufsE2E.MembershipFormKeyFingerprintVerification.t() | nil,
@@ -58,7 +62,10 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
           key: WACommon.MessageKey.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct groupRootKeyShare: nil,
+  defstruct companionRecoveryKeyDistribution: nil,
+            draftMessageSync: nil,
+            messageEditDisplayType: nil,
+            groupRootKeyShare: nil,
             membershipFormKeyFingerprintVerification: nil,
             groupRootKeyRequest: nil,
             additionalPromptIDs: [],
@@ -126,8 +133,12 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
                  {:message, WAWebProtobufsE2E.CloudAPIThreadControlNotification}},
                 {:coexStateSync, 33, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsServerSync.CoexStateSync}},
+                {:companionRecoveryKeyDistribution, 44, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsE2E.CompanionRecoveryKeyDistribution}},
                 {:disappearingMode, 11, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.DisappearingMode}},
+                {:draftMessageSync, 43, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsE2E.DraftMessageSync}},
                 {:editedMessage, 14, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.Message}},
                 {:ephemeralExpiration, 4, :optional, {:scalar, 0}, :uint32},
@@ -153,6 +164,8 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
                  {:message, WAWebProtobufsE2E.MemberLabel}},
                 {:membershipFormKeyFingerprintVerification, 40, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.MembershipFormKeyFingerprintVerification}},
+                {:messageEditDisplayType, 42, :optional, {:scalar, :DEFAULT},
+                 {:enum, WAWebProtobufsE2E.ProtocolMessage.MessageEditDisplayType}},
                 {:peerDataOperationRequestMessage, 16, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.PeerDataOperationRequestMessage}},
                 {:peerDataOperationRequestResponseMessage, 17, :optional, {:scalar, nil},
@@ -219,6 +232,9 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_companionRecoveryKeyDistribution(msg)
+        |> encode_draftMessageSync(msg)
+        |> encode_messageEditDisplayType(msg)
         |> encode_groupRootKeyShare(msg)
         |> encode_membershipFormKeyFingerprintVerification(msg)
         |> encode_groupRootKeyRequest(msg)
@@ -259,6 +275,70 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_companionRecoveryKeyDistribution({acc, acc_size}, msg) do
+      case :erlang.map_get(:companionRecoveryKeyDistribution, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsE2E.CompanionRecoveryKeyDistribution} =
+              child = :erlang.map_get(:companionRecoveryKeyDistribution, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsE2E.CompanionRecoveryKeyDistribution.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xE2\x02", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
+
+    defp encode_draftMessageSync({acc, acc_size}, msg) do
+      case :erlang.map_get(:draftMessageSync, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsE2E.DraftMessageSync} =
+              child = :erlang.map_get(:draftMessageSync, msg)
+
+            {child_bytes, child_size} = WAWebProtobufsE2E.DraftMessageSync.encode_internal!(child)
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xDA\x02", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
+
+    defp encode_messageEditDisplayType({acc, acc_size}, msg) do
+      case :erlang.map_get(:messageEditDisplayType, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            value =
+              WAWebProtobufsE2E.ProtocolMessage.MessageEditDisplayType.encode(
+                :erlang.map_get(:messageEditDisplayType, msg)
+              )
+
+            value_bytes =
+              if value >= 0 do
+                Protox.Varint.encode(:erlang.band(value, 4_294_967_295))
+              else
+                Protox.Varint.encode(:erlang.band(value, 18_446_744_073_709_551_615))
+              end
+          )
+
+          {["\xD0\x02", value_bytes | acc], acc_size + 2 + byte_size(value_bytes)}
+      end
+    end
 
     defp encode_groupRootKeyShare({acc, acc_size}, msg) do
       case :erlang.map_get(:groupRootKeyShare, msg) do
@@ -1007,6 +1087,10 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:companionRecoveryKeyDistribution, &encode_companionRecoveryKeyDistribution/2,
+           WAWebProtobufsE2E.CompanionRecoveryKeyDistribution},
+          {:draftMessageSync, &encode_draftMessageSync/2, WAWebProtobufsE2E.DraftMessageSync},
+          {:messageEditDisplayType, &encode_messageEditDisplayType/2, nil},
           {:groupRootKeyShare, &encode_groupRootKeyShare/2, WAWebProtobufsE2E.GroupRootKeyShare},
           {:membershipFormKeyFingerprintVerification,
            &encode_membershipFormKeyFingerprintVerification/2,
@@ -1127,6 +1211,61 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\xE2\x02", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | companionRecoveryKeyDistribution:
+                  case :erlang.map_get(:companionRecoveryKeyDistribution, msg) do
+                    nil ->
+                      WAWebProtobufsE2E.CompanionRecoveryKeyDistribution.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsE2E.CompanionRecoveryKeyDistribution.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
+
+          <<"\xDA\x02", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | draftMessageSync:
+                  case :erlang.map_get(:draftMessageSync, msg) do
+                    nil ->
+                      WAWebProtobufsE2E.DraftMessageSync.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsE2E.DraftMessageSync.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
+
+          <<"\xD0\x02", 0::1, varint_value::7, rest::binary>> ->
+            value = WAWebProtobufsE2E.ProtocolMessage.MessageEditDisplayType.decode(varint_value)
+            msg = %{msg | messageEditDisplayType: value}
+            parse_key_value(rest, msg)
+
+          <<"\xD0\x02", bytes::binary>> ->
+            {value, rest} =
+              Protox.Decode.parse_enum(
+                bytes,
+                WAWebProtobufsE2E.ProtocolMessage.MessageEditDisplayType
+              )
+
+            msg = %{msg | messageEditDisplayType: value}
+            parse_key_value(rest, msg)
 
           <<"\xCA\x02", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

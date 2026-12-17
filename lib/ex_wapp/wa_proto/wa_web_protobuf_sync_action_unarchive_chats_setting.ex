@@ -9,16 +9,20 @@ defmodule WAWebProtobufSyncAction.UnarchiveChatsSetting do
   end
 
   @type t :: %__MODULE__{
+          unarchiveChannels: boolean() | nil,
           unarchiveChats: boolean() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct unarchiveChats: nil, __uf__: []
+  defstruct unarchiveChannels: nil, unarchiveChats: nil, __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
               WAWebProtobufSyncAction.UnarchiveChatsSetting,
               :proto2,
-              [{:unarchiveChats, 1, :optional, {:scalar, false}, :bool}],
+              [
+                {:unarchiveChannels, 2, :optional, {:scalar, false}, :bool},
+                {:unarchiveChats, 1, :optional, {:scalar, false}, :bool}
+              ],
               %{
                 cc_enable_arenas: nil,
                 cc_generic_services: nil,
@@ -70,9 +74,23 @@ defmodule WAWebProtobufSyncAction.UnarchiveChatsSetting do
 
       @doc false
       def encode_internal!(msg) do
-        {[], 0} |> encode_unarchiveChats(msg) |> encode_unknown_fields(msg)
+        {[], 0}
+        |> encode_unarchiveChannels(msg)
+        |> encode_unarchiveChats(msg)
+        |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_unarchiveChannels({acc, acc_size}, msg) do
+      case :erlang.map_get(:unarchiveChannels, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          {["\x10", Protox.Encode.encode_bool(:erlang.map_get(:unarchiveChannels, msg)) | acc],
+           acc_size + 1 + 1}
+      end
+    end
 
     defp encode_unarchiveChats({acc, acc_size}, msg) do
       case :erlang.map_get(:unarchiveChats, msg) do
@@ -87,7 +105,10 @@ defmodule WAWebProtobufSyncAction.UnarchiveChatsSetting do
 
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
-        Protox.Encode.find_invalid_field!(msg, [{:unarchiveChats, &encode_unarchiveChats/2, nil}])
+        Protox.Encode.find_invalid_field!(msg, [
+          {:unarchiveChannels, &encode_unarchiveChannels/2, nil},
+          {:unarchiveChats, &encode_unarchiveChats/2, nil}
+        ])
       end
 
       defp encode_diagnose!(_malformed_input), do: :ok
@@ -139,6 +160,16 @@ defmodule WAWebProtobufSyncAction.UnarchiveChatsSetting do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\x10", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value != 0
+            msg = %{msg | unarchiveChannels: value}
+            parse_key_value(rest, msg)
+
+          <<"\x10", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_bool(bytes)
+            msg = %{msg | unarchiveChannels: value}
+            parse_key_value(rest, msg)
 
           <<"\b", 0::1, varint_value::7, rest::binary>> ->
             value = varint_value != 0

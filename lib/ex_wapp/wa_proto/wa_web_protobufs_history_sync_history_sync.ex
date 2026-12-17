@@ -9,6 +9,7 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
   end
 
   @type t :: %__MODULE__{
+          spieKey: binary() | nil,
           omittedConversationMetadataSnapshotID: String.t() | nil,
           omittedConversationMetadata:
             WAWebProtobufsHistorySync.OmittedConversationMetadata.t() | nil,
@@ -35,7 +36,8 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
           syncType: atom() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct omittedConversationMetadataSnapshotID: nil,
+  defstruct spieKey: nil,
+            omittedConversationMetadataSnapshotID: nil,
             omittedConversationMetadata: nil,
             favoriteStickers: [],
             inlineContactsProvided: nil,
@@ -96,6 +98,7 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
                 {:recentStickers, 11, :repeated, :unpacked,
                  {:message, WAWebProtobufsHistorySync.StickerMetadata}},
                 {:shareableChatIdentifierEncryptionKey, 17, :optional, {:scalar, ""}, :bytes},
+                {:spieKey, 27, :optional, {:scalar, ""}, :bytes},
                 {:statusV3Messages, 3, :repeated, :unpacked,
                  {:message, WAWebProtobufsWeb.WebMessageInfo}},
                 {:syncType, 1, :required, {:scalar, :INITIAL_BOOTSTRAP},
@@ -155,6 +158,7 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_spieKey(msg)
         |> encode_omittedConversationMetadataSnapshotID(msg)
         |> encode_omittedConversationMetadata(msg)
         |> encode_favoriteStickers(msg)
@@ -181,6 +185,22 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_spieKey({acc, acc_size}, msg) do
+      case :erlang.map_get(:spieKey, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            delimited = :erlang.map_get(:spieKey, msg)
+            delimited_prefix = Protox.Varint.encode(byte_size(delimited))
+          )
+
+          {["\xDA\x01", delimited_prefix, delimited | acc],
+           acc_size + 2 + (byte_size(delimited_prefix) + byte_size(delimited))}
+      end
+    end
 
     defp encode_omittedConversationMetadataSnapshotID({acc, acc_size}, msg) do
       case :erlang.map_get(:omittedConversationMetadataSnapshotID, msg) do
@@ -752,6 +772,7 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:spieKey, &encode_spieKey/2, nil},
           {:omittedConversationMetadataSnapshotID,
            &encode_omittedConversationMetadataSnapshotID/2, nil},
           {:omittedConversationMetadata, &encode_omittedConversationMetadata/2,
@@ -905,6 +926,11 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\xDA\x01", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+            msg = %{msg | spieKey: delimited}
+            parse_key_value(rest, msg)
 
           <<"\xD2\x01", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

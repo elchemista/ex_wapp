@@ -9,20 +9,30 @@ defmodule WAWebProtobufsHistorySync.GroupRootKey do
   end
 
   @type t :: %__MODULE__{
+          keySource: atom() | nil,
+          createdTimestampMS: integer() | nil,
           isCurrent: boolean() | nil,
           rootKey: binary() | nil,
           keyID: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct isCurrent: nil, rootKey: nil, keyID: nil, __uf__: []
+  defstruct keySource: nil,
+            createdTimestampMS: nil,
+            isCurrent: nil,
+            rootKey: nil,
+            keyID: nil,
+            __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
               WAWebProtobufsHistorySync.GroupRootKey,
               :proto2,
               [
+                {:createdTimestampMS, 4, :optional, {:scalar, 0}, :int64},
                 {:isCurrent, 3, :optional, {:scalar, false}, :bool},
                 {:keyID, 1, :optional, {:scalar, ""}, :string},
+                {:keySource, 5, :optional, {:scalar, :UNKNOWN},
+                 {:enum, WAWebProtobufsHistorySync.GroupRootKey.KeySource}},
                 {:rootKey, 2, :optional, {:scalar, ""}, :bytes}
               ],
               %{
@@ -77,12 +87,53 @@ defmodule WAWebProtobufsHistorySync.GroupRootKey do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_keySource(msg)
+        |> encode_createdTimestampMS(msg)
         |> encode_isCurrent(msg)
         |> encode_rootKey(msg)
         |> encode_keyID(msg)
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_keySource({acc, acc_size}, msg) do
+      case :erlang.map_get(:keySource, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            value =
+              WAWebProtobufsHistorySync.GroupRootKey.KeySource.encode(
+                :erlang.map_get(:keySource, msg)
+              )
+
+            value_bytes =
+              if value >= 0 do
+                Protox.Varint.encode(:erlang.band(value, 4_294_967_295))
+              else
+                Protox.Varint.encode(:erlang.band(value, 18_446_744_073_709_551_615))
+              end
+          )
+
+          {["(", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
+      end
+    end
+
+    defp encode_createdTimestampMS({acc, acc_size}, msg) do
+      case :erlang.map_get(:createdTimestampMS, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          value_bytes =
+            Protox.Varint.encode(
+              :erlang.band(:erlang.map_get(:createdTimestampMS, msg), 18_446_744_073_709_551_615)
+            )
+
+          {[" ", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
+      end
+    end
 
     defp encode_isCurrent({acc, acc_size}, msg) do
       case :erlang.map_get(:isCurrent, msg) do
@@ -130,6 +181,8 @@ defmodule WAWebProtobufsHistorySync.GroupRootKey do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:keySource, &encode_keySource/2, nil},
+          {:createdTimestampMS, &encode_createdTimestampMS/2, nil},
           {:isCurrent, &encode_isCurrent/2, nil},
           {:rootKey, &encode_rootKey/2, nil},
           {:keyID, &encode_keyID/2, nil}
@@ -185,6 +238,28 @@ defmodule WAWebProtobufsHistorySync.GroupRootKey do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"(", 0::1, varint_value::7, rest::binary>> ->
+            value = WAWebProtobufsHistorySync.GroupRootKey.KeySource.decode(varint_value)
+            msg = %{msg | keySource: value}
+            parse_key_value(rest, msg)
+
+          <<"(", bytes::binary>> ->
+            {value, rest} =
+              Protox.Decode.parse_enum(bytes, WAWebProtobufsHistorySync.GroupRootKey.KeySource)
+
+            msg = %{msg | keySource: value}
+            parse_key_value(rest, msg)
+
+          <<" ", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value
+            msg = %{msg | createdTimestampMS: value}
+            parse_key_value(rest, msg)
+
+          <<" ", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_int64(bytes)
+            msg = %{msg | createdTimestampMS: value}
+            parse_key_value(rest, msg)
 
           <<"\x18", 0::1, varint_value::7, rest::binary>> ->
             value = varint_value != 0

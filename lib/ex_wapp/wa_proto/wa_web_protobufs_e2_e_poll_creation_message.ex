@@ -9,6 +9,7 @@ defmodule WAWebProtobufsE2E.PollCreationMessage do
   end
 
   @type t :: %__MODULE__{
+          shuffleOptions: boolean() | nil,
           allowAddOption: boolean() | nil,
           hideParticipantName: boolean() | nil,
           endTime: integer() | nil,
@@ -22,7 +23,8 @@ defmodule WAWebProtobufsE2E.PollCreationMessage do
           encKey: binary() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct allowAddOption: nil,
+  defstruct shuffleOptions: nil,
+            allowAddOption: nil,
             hideParticipantName: nil,
             endTime: nil,
             correctAnswer: nil,
@@ -54,7 +56,8 @@ defmodule WAWebProtobufsE2E.PollCreationMessage do
                 {:pollContentType, 6, :optional, {:scalar, :UNKNOWN_POLL_CONTENT_TYPE},
                  {:enum, WAWebProtobufsE2E.PollContentType}},
                 {:pollType, 7, :optional, {:scalar, :POLL}, {:enum, WAWebProtobufsE2E.PollType}},
-                {:selectableOptionsCount, 4, :optional, {:scalar, 0}, :uint32}
+                {:selectableOptionsCount, 4, :optional, {:scalar, 0}, :uint32},
+                {:shuffleOptions, 12, :optional, {:scalar, false}, :bool}
               ],
               %{
                 cc_enable_arenas: nil,
@@ -108,6 +111,7 @@ defmodule WAWebProtobufsE2E.PollCreationMessage do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_shuffleOptions(msg)
         |> encode_allowAddOption(msg)
         |> encode_hideParticipantName(msg)
         |> encode_endTime(msg)
@@ -122,6 +126,17 @@ defmodule WAWebProtobufsE2E.PollCreationMessage do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_shuffleOptions({acc, acc_size}, msg) do
+      case :erlang.map_get(:shuffleOptions, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          {["`", Protox.Encode.encode_bool(:erlang.map_get(:shuffleOptions, msg)) | acc],
+           acc_size + 1 + 1}
+      end
+    end
 
     defp encode_allowAddOption({acc, acc_size}, msg) do
       case :erlang.map_get(:allowAddOption, msg) do
@@ -332,6 +347,7 @@ defmodule WAWebProtobufsE2E.PollCreationMessage do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:shuffleOptions, &encode_shuffleOptions/2, nil},
           {:allowAddOption, &encode_allowAddOption/2, nil},
           {:hideParticipantName, &encode_hideParticipantName/2, nil},
           {:endTime, &encode_endTime/2, nil},
@@ -401,6 +417,16 @@ defmodule WAWebProtobufsE2E.PollCreationMessage do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"`", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value != 0
+            msg = %{msg | shuffleOptions: value}
+            parse_key_value(rest, msg)
+
+          <<"`", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_bool(bytes)
+            msg = %{msg | shuffleOptions: value}
+            parse_key_value(rest, msg)
 
           <<"X", 0::1, varint_value::7, rest::binary>> ->
             value = varint_value != 0
