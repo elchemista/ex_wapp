@@ -125,7 +125,11 @@ defmodule ExWapp.Session.Worker do
 
   @typedoc "Human readable events emitted during the pairing flow."
   @type qr_event ::
-          {:code, String.t()} | {:pairing_code, String.t()} | :success | {:error, term()}
+          {:code, String.t()}
+          | {:pairing_code, String.t()}
+          | {:pairing_code_refresh, %{force_manual_refresh: boolean()}}
+          | :success
+          | {:error, term()}
 
   @typedoc "Session status"
   @type status ::

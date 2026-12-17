@@ -9,6 +9,7 @@ defmodule WAWebProtobufsE2E.Message do
   end
 
   @type t :: %__MODULE__{
+          audioStickerPackMessage: WAWebProtobufsE2E.FutureProofMessage.t() | nil,
           paymentDetailsMessage: WAWebProtobufsE2E.PaymentDetailsMessage.t() | nil,
           instantVideoMessage: WAWebProtobufsE2E.VideoMessage.t() | nil,
           vpcRequestMessage: WAWebProtobufsE2E.VpcRequestMessage.t() | nil,
@@ -134,7 +135,8 @@ defmodule WAWebProtobufsE2E.Message do
           conversation: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct paymentDetailsMessage: nil,
+  defstruct audioStickerPackMessage: nil,
+            paymentDetailsMessage: nil,
             instantVideoMessage: nil,
             vpcRequestMessage: nil,
             requestLocationUpdateMessage: nil,
@@ -270,6 +272,8 @@ defmodule WAWebProtobufsE2E.Message do
                 {:audioMessage, 8, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.AudioMessage}},
                 {:audioStickerMessage, 134, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsE2E.FutureProofMessage}},
+                {:audioStickerPackMessage, 142, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.FutureProofMessage}},
                 {:bcallMessage, 72, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.BCallMessage}},
@@ -551,6 +555,7 @@ defmodule WAWebProtobufsE2E.Message do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_audioStickerPackMessage(msg)
         |> encode_paymentDetailsMessage(msg)
         |> encode_instantVideoMessage(msg)
         |> encode_vpcRequestMessage(msg)
@@ -674,6 +679,27 @@ defmodule WAWebProtobufsE2E.Message do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_audioStickerPackMessage({acc, acc_size}, msg) do
+      case :erlang.map_get(:audioStickerPackMessage, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsE2E.FutureProofMessage} =
+              child = :erlang.map_get(:audioStickerPackMessage, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsE2E.FutureProofMessage.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xF2\b", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_paymentDetailsMessage({acc, acc_size}, msg) do
       case :erlang.map_get(:paymentDetailsMessage, msg) do
@@ -3135,6 +3161,8 @@ defmodule WAWebProtobufsE2E.Message do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:audioStickerPackMessage, &encode_audioStickerPackMessage/2,
+           WAWebProtobufsE2E.FutureProofMessage},
           {:paymentDetailsMessage, &encode_paymentDetailsMessage/2,
            WAWebProtobufsE2E.PaymentDetailsMessage},
           {:instantVideoMessage, &encode_instantVideoMessage/2, WAWebProtobufsE2E.VideoMessage},
@@ -3384,6 +3412,26 @@ defmodule WAWebProtobufsE2E.Message do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\xF2\b", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | audioStickerPackMessage:
+                  case :erlang.map_get(:audioStickerPackMessage, msg) do
+                    nil ->
+                      WAWebProtobufsE2E.FutureProofMessage.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsE2E.FutureProofMessage.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
 
           <<"\xEA\b", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

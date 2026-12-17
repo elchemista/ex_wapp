@@ -9,16 +9,20 @@ defmodule WAWebProtobufsAICommon.AIRichResponseUnifiedResponse do
   end
 
   @type t :: %__MODULE__{
+          gzipData: binary() | nil,
           data: binary() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct data: nil, __uf__: []
+  defstruct gzipData: nil, data: nil, __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
               WAWebProtobufsAICommon.AIRichResponseUnifiedResponse,
               :proto2,
-              [{:data, 1, :optional, {:scalar, ""}, :bytes}],
+              [
+                {:data, 1, :optional, {:scalar, ""}, :bytes},
+                {:gzipData, 2, :optional, {:scalar, ""}, :bytes}
+              ],
               %{
                 cc_enable_arenas: nil,
                 cc_generic_services: nil,
@@ -69,8 +73,26 @@ defmodule WAWebProtobufsAICommon.AIRichResponseUnifiedResponse do
       end
 
       @doc false
-      def encode_internal!(msg), do: {[], 0} |> encode_data(msg) |> encode_unknown_fields(msg)
+      def encode_internal!(msg) do
+        {[], 0} |> encode_gzipData(msg) |> encode_data(msg) |> encode_unknown_fields(msg)
+      end
     )
+
+    defp encode_gzipData({acc, acc_size}, msg) do
+      case :erlang.map_get(:gzipData, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            delimited = :erlang.map_get(:gzipData, msg)
+            delimited_prefix = Protox.Varint.encode(byte_size(delimited))
+          )
+
+          {["\x12", delimited_prefix, delimited | acc],
+           acc_size + 1 + (byte_size(delimited_prefix) + byte_size(delimited))}
+      end
+    end
 
     defp encode_data({acc, acc_size}, msg) do
       case :erlang.map_get(:data, msg) do
@@ -90,7 +112,10 @@ defmodule WAWebProtobufsAICommon.AIRichResponseUnifiedResponse do
 
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
-        Protox.Encode.find_invalid_field!(msg, [{:data, &encode_data/2, nil}])
+        Protox.Encode.find_invalid_field!(msg, [
+          {:gzipData, &encode_gzipData/2, nil},
+          {:data, &encode_data/2, nil}
+        ])
       end
 
       defp encode_diagnose!(_malformed_input), do: :ok
@@ -142,6 +167,11 @@ defmodule WAWebProtobufsAICommon.AIRichResponseUnifiedResponse do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\x12", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+            msg = %{msg | gzipData: delimited}
+            parse_key_value(rest, msg)
 
           <<"\n", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

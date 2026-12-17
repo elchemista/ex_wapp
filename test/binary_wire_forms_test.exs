@@ -161,7 +161,14 @@ defmodule ExWapp.BinaryWireFormsTest do
   end
 
   describe "packed alphabets" do
-    test "round-trips every nibble character at odd and even lengths" do
+    test "decodes a colon in a packed stanza attribute" do
+      packed_timestamp = <<Token.nibble8(), 3, 0x12, 0xC3, 0x4C>>
+      bytes = frame(3, raw_string("iq") <> raw_string("v") <> packed_timestamp)
+
+      assert %Node{attrs: %{"v" => "12:34:"}} = Binary.decode!(bytes)
+    end
+
+    test "round-trips every encoded nibble character at odd and even lengths" do
       # NIBBLE_8 covers the digits plus '-' and '.', which is what carries
       # timestamps, counts and dotted device ids.
       for value <- ["0", "9", "-", ".", "12", "1-2.3", "0123456789", "1.2.3-4.5", "..--"] do
@@ -313,7 +320,7 @@ defmodule ExWapp.BinaryWireFormsTest do
           {"node tag is nil", frame(1, <<0>>)},
           {"empty list", frame(0, raw_string("iq"))},
           {"attribute key must be string", frame(3, raw_string("iq") <> <<0, 0>>)},
-          {"invalid nibble", frame(1, <<Token.nibble8(), 1, 0xC0>>)},
+          {"invalid nibble", frame(1, <<Token.nibble8(), 1, 0xD0>>)},
           {"invalid single byte token", frame(1, <<240>>)},
           {"unexpected FB JID server", frame(1, <<Token.fb_jid(), 1, 0, 1, 1>>)},
           {"unexpected interop server", frame(1, <<Token.interop_jid(), 1, 0, 1, 0, 2, 1>>)}

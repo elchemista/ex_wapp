@@ -9,6 +9,7 @@ defmodule WAWebProtobufsE2E.StickerPackMessage.Sticker do
   end
 
   @type t :: %__MODULE__{
+          audio: WAWebProtobufsE2E.StickerPackMessage.Sticker.Audio.t() | nil,
           premium: integer() | nil,
           mimetype: String.t() | nil,
           isLottie: boolean() | nil,
@@ -18,7 +19,8 @@ defmodule WAWebProtobufsE2E.StickerPackMessage.Sticker do
           fileName: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct premium: nil,
+  defstruct audio: nil,
+            premium: nil,
             mimetype: nil,
             isLottie: nil,
             accessibilityLabel: nil,
@@ -33,6 +35,8 @@ defmodule WAWebProtobufsE2E.StickerPackMessage.Sticker do
               :proto2,
               [
                 {:accessibilityLabel, 4, :optional, {:scalar, ""}, :string},
+                {:audio, 8, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsE2E.StickerPackMessage.Sticker.Audio}},
                 {:emojis, 3, :repeated, :unpacked, :string},
                 {:fileName, 1, :optional, {:scalar, ""}, :string},
                 {:isAnimated, 2, :optional, {:scalar, false}, :bool},
@@ -92,6 +96,7 @@ defmodule WAWebProtobufsE2E.StickerPackMessage.Sticker do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_audio(msg)
         |> encode_premium(msg)
         |> encode_mimetype(msg)
         |> encode_isLottie(msg)
@@ -102,6 +107,27 @@ defmodule WAWebProtobufsE2E.StickerPackMessage.Sticker do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_audio({acc, acc_size}, msg) do
+      case :erlang.map_get(:audio, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsE2E.StickerPackMessage.Sticker.Audio} =
+              child = :erlang.map_get(:audio, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsE2E.StickerPackMessage.Sticker.Audio.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["B", child_size_bytes, child_bytes | acc],
+           acc_size + 1 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_premium({acc, acc_size}, msg) do
       case :erlang.map_get(:premium, msg) do
@@ -226,6 +252,7 @@ defmodule WAWebProtobufsE2E.StickerPackMessage.Sticker do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:audio, &encode_audio/2, WAWebProtobufsE2E.StickerPackMessage.Sticker.Audio},
           {:premium, &encode_premium/2, nil},
           {:mimetype, &encode_mimetype/2, nil},
           {:isLottie, &encode_isLottie/2, nil},
@@ -291,6 +318,26 @@ defmodule WAWebProtobufsE2E.StickerPackMessage.Sticker do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"B", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | audio:
+                  case :erlang.map_get(:audio, msg) do
+                    nil ->
+                      WAWebProtobufsE2E.StickerPackMessage.Sticker.Audio.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsE2E.StickerPackMessage.Sticker.Audio.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
 
           <<"8", 0::1, varint_value::7, rest::binary>> ->
             value = varint_value

@@ -15,6 +15,8 @@ defmodule WAWebProtobufsE2E.RequestWelcomeMessageMetadata.WelcomeTrigger do
 
   def encode(:COMPANION_PAIRING), do: 1
 
+  def encode(:NON_META_AI_ACTIVATION), do: 2
+
   def encode(x), do: x
 
   @spec decode(integer()) :: atom() | integer()
@@ -22,16 +24,20 @@ defmodule WAWebProtobufsE2E.RequestWelcomeMessageMetadata.WelcomeTrigger do
 
   def decode(1), do: :COMPANION_PAIRING
 
+  def decode(2), do: :NON_META_AI_ACTIVATION
+
   def decode(x), do: x
 
   @spec constants() :: [{integer(), atom()}]
-  def constants(), do: [{0, :CHAT_OPEN}, {1, :COMPANION_PAIRING}]
+  def constants(), do: [{0, :CHAT_OPEN}, {1, :COMPANION_PAIRING}, {2, :NON_META_AI_ACTIVATION}]
 
   @spec has_constant?(any()) :: boolean()
   (
     def has_constant?(:CHAT_OPEN), do: true
 
     def has_constant?(:COMPANION_PAIRING), do: true
+
+    def has_constant?(:NON_META_AI_ACTIVATION), do: true
 
     def has_constant?(_value), do: false
   )

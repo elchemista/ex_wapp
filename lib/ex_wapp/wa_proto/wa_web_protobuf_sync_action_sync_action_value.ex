@@ -9,6 +9,13 @@ defmodule WAWebProtobufSyncAction.SyncActionValue do
   end
 
   @type t :: %__MODULE__{
+          labelScheduleAction: WAWebProtobufSyncAction.LabelScheduleAction.t() | nil,
+          channelsFolderChatPreferenceAction:
+            WAWebProtobufSyncAction.ChannelsFolderChatPreferenceAction.t() | nil,
+          teeClusterAssignmentAction:
+            WAWebProtobufSyncAction.TeeClusterAssignmentAction.t() | nil,
+          businessFolderChatPreferenceAction:
+            WAWebProtobufSyncAction.BusinessFolderChatPreferenceAction.t() | nil,
           hatchCvmSecretAction: WAWebProtobufSyncAction.HatchCVMSecretAction.t() | nil,
           sharedDeviceSecretAction: WAWebProtobufSyncAction.SharedDeviceSecretAction.t() | nil,
           communityNestingStateAction:
@@ -129,7 +136,11 @@ defmodule WAWebProtobufSyncAction.SyncActionValue do
           timestamp: integer() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct hatchCvmSecretAction: nil,
+  defstruct labelScheduleAction: nil,
+            channelsFolderChatPreferenceAction: nil,
+            teeClusterAssignmentAction: nil,
+            businessFolderChatPreferenceAction: nil,
+            hatchCvmSecretAction: nil,
             sharedDeviceSecretAction: nil,
             communityNestingStateAction: nil,
             bbProPendingCustomerBaseAction: nil,
@@ -256,8 +267,12 @@ defmodule WAWebProtobufSyncAction.SyncActionValue do
                  {:message, WAWebProtobufSyncAction.BusinessBroadcastListAction}},
                 {:businessFolderActivationAction, 96, :optional, {:scalar, nil},
                  {:message, WAWebProtobufSyncAction.BusinessFolderActivationAction}},
+                {:businessFolderChatPreferenceAction, 102, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufSyncAction.BusinessFolderChatPreferenceAction}},
                 {:callLogAction, 42, :optional, {:scalar, nil},
                  {:message, WAWebProtobufSyncAction.CallLogAction}},
+                {:channelsFolderChatPreferenceAction, 104, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufSyncAction.ChannelsFolderChatPreferenceAction}},
                 {:chatAssignment, 35, :optional, {:scalar, nil},
                  {:message, WAWebProtobufSyncAction.ChatAssignmentAction}},
                 {:chatAssignmentOpenedStatus, 36, :optional, {:scalar, nil},
@@ -312,6 +327,8 @@ defmodule WAWebProtobufSyncAction.SyncActionValue do
                  {:message, WAWebProtobufSyncAction.LabelEditAction}},
                 {:labelReorderingAction, 47, :optional, {:scalar, nil},
                  {:message, WAWebProtobufSyncAction.LabelReorderingAction}},
+                {:labelScheduleAction, 105, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufSyncAction.LabelScheduleAction}},
                 {:labelSublistAction, 91, :optional, {:scalar, nil},
                  {:message, WAWebProtobufSyncAction.LabelSublistAction}},
                 {:lidContactAction, 61, :optional, {:scalar, nil},
@@ -394,6 +411,8 @@ defmodule WAWebProtobufSyncAction.SyncActionValue do
                  {:message, WAWebProtobufSyncAction.SubscriptionAction}},
                 {:subscriptionsSyncV2Action, 84, :optional, {:scalar, nil},
                  {:message, WAWebProtobufSyncAction.SubscriptionsSyncV2Action}},
+                {:teeClusterAssignmentAction, 103, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufSyncAction.TeeClusterAssignmentAction}},
                 {:threadPinAction, 85, :optional, {:scalar, nil},
                  {:message, WAWebProtobufSyncAction.ThreadPinAction}},
                 {:timeFormatAction, 30, :optional, {:scalar, nil},
@@ -466,6 +485,10 @@ defmodule WAWebProtobufSyncAction.SyncActionValue do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_labelScheduleAction(msg)
+        |> encode_channelsFolderChatPreferenceAction(msg)
+        |> encode_teeClusterAssignmentAction(msg)
+        |> encode_businessFolderChatPreferenceAction(msg)
         |> encode_hatchCvmSecretAction(msg)
         |> encode_sharedDeviceSecretAction(msg)
         |> encode_communityNestingStateAction(msg)
@@ -561,6 +584,90 @@ defmodule WAWebProtobufSyncAction.SyncActionValue do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_labelScheduleAction({acc, acc_size}, msg) do
+      case :erlang.map_get(:labelScheduleAction, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufSyncAction.LabelScheduleAction} =
+              child = :erlang.map_get(:labelScheduleAction, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufSyncAction.LabelScheduleAction.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xCA\x06", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
+
+    defp encode_channelsFolderChatPreferenceAction({acc, acc_size}, msg) do
+      case :erlang.map_get(:channelsFolderChatPreferenceAction, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufSyncAction.ChannelsFolderChatPreferenceAction} =
+              child = :erlang.map_get(:channelsFolderChatPreferenceAction, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufSyncAction.ChannelsFolderChatPreferenceAction.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xC2\x06", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
+
+    defp encode_teeClusterAssignmentAction({acc, acc_size}, msg) do
+      case :erlang.map_get(:teeClusterAssignmentAction, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufSyncAction.TeeClusterAssignmentAction} =
+              child = :erlang.map_get(:teeClusterAssignmentAction, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufSyncAction.TeeClusterAssignmentAction.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xBA\x06", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
+
+    defp encode_businessFolderChatPreferenceAction({acc, acc_size}, msg) do
+      case :erlang.map_get(:businessFolderChatPreferenceAction, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufSyncAction.BusinessFolderChatPreferenceAction} =
+              child = :erlang.map_get(:businessFolderChatPreferenceAction, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufSyncAction.BusinessFolderChatPreferenceAction.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xB2\x06", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_hatchCvmSecretAction({acc, acc_size}, msg) do
       case :erlang.map_get(:hatchCvmSecretAction, msg) do
@@ -2489,6 +2596,14 @@ defmodule WAWebProtobufSyncAction.SyncActionValue do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:labelScheduleAction, &encode_labelScheduleAction/2,
+           WAWebProtobufSyncAction.LabelScheduleAction},
+          {:channelsFolderChatPreferenceAction, &encode_channelsFolderChatPreferenceAction/2,
+           WAWebProtobufSyncAction.ChannelsFolderChatPreferenceAction},
+          {:teeClusterAssignmentAction, &encode_teeClusterAssignmentAction/2,
+           WAWebProtobufSyncAction.TeeClusterAssignmentAction},
+          {:businessFolderChatPreferenceAction, &encode_businessFolderChatPreferenceAction/2,
+           WAWebProtobufSyncAction.BusinessFolderChatPreferenceAction},
           {:hatchCvmSecretAction, &encode_hatchCvmSecretAction/2,
            WAWebProtobufSyncAction.HatchCVMSecretAction},
           {:sharedDeviceSecretAction, &encode_sharedDeviceSecretAction/2,
@@ -2707,6 +2822,94 @@ defmodule WAWebProtobufSyncAction.SyncActionValue do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\xCA\x06", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | labelScheduleAction:
+                  case :erlang.map_get(:labelScheduleAction, msg) do
+                    nil ->
+                      WAWebProtobufSyncAction.LabelScheduleAction.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufSyncAction.LabelScheduleAction.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
+
+          <<"\xC2\x06", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | channelsFolderChatPreferenceAction:
+                  case :erlang.map_get(:channelsFolderChatPreferenceAction, msg) do
+                    nil ->
+                      WAWebProtobufSyncAction.ChannelsFolderChatPreferenceAction.decode!(
+                        delimited
+                      )
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufSyncAction.ChannelsFolderChatPreferenceAction.decode!(
+                          delimited
+                        )
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
+
+          <<"\xBA\x06", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | teeClusterAssignmentAction:
+                  case :erlang.map_get(:teeClusterAssignmentAction, msg) do
+                    nil ->
+                      WAWebProtobufSyncAction.TeeClusterAssignmentAction.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufSyncAction.TeeClusterAssignmentAction.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
+
+          <<"\xB2\x06", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | businessFolderChatPreferenceAction:
+                  case :erlang.map_get(:businessFolderChatPreferenceAction, msg) do
+                    nil ->
+                      WAWebProtobufSyncAction.BusinessFolderChatPreferenceAction.decode!(
+                        delimited
+                      )
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufSyncAction.BusinessFolderChatPreferenceAction.decode!(
+                          delimited
+                        )
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
 
           <<"\xAA\x06", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

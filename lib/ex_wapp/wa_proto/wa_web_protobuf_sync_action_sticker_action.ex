@@ -9,6 +9,7 @@ defmodule WAWebProtobufSyncAction.StickerAction do
   end
 
   @type t :: %__MODULE__{
+          audio: WAWebProtobufSyncAction.StickerAudio.t() | nil,
           isAvatarSticker: boolean() | nil,
           imageHash: String.t() | nil,
           isLottie: boolean() | nil,
@@ -24,7 +25,8 @@ defmodule WAWebProtobufSyncAction.StickerAction do
           URL: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct isAvatarSticker: nil,
+  defstruct audio: nil,
+            isAvatarSticker: nil,
             imageHash: nil,
             isLottie: nil,
             deviceIDHint: nil,
@@ -45,6 +47,8 @@ defmodule WAWebProtobufSyncAction.StickerAction do
               :proto2,
               [
                 {:URL, 1, :optional, {:scalar, ""}, :string},
+                {:audio, 14, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufSyncAction.StickerAudio}},
                 {:deviceIDHint, 10, :optional, {:scalar, 0}, :uint32},
                 {:directPath, 7, :optional, {:scalar, ""}, :string},
                 {:fileEncSHA256, 2, :optional, {:scalar, ""}, :bytes},
@@ -110,6 +114,7 @@ defmodule WAWebProtobufSyncAction.StickerAction do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_audio(msg)
         |> encode_isAvatarSticker(msg)
         |> encode_imageHash(msg)
         |> encode_isLottie(msg)
@@ -126,6 +131,27 @@ defmodule WAWebProtobufSyncAction.StickerAction do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_audio({acc, acc_size}, msg) do
+      case :erlang.map_get(:audio, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufSyncAction.StickerAudio} =
+              child = :erlang.map_get(:audio, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufSyncAction.StickerAudio.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["r", child_size_bytes, child_bytes | acc],
+           acc_size + 1 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_isAvatarSticker({acc, acc_size}, msg) do
       case :erlang.map_get(:isAvatarSticker, msg) do
@@ -337,6 +363,7 @@ defmodule WAWebProtobufSyncAction.StickerAction do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:audio, &encode_audio/2, WAWebProtobufSyncAction.StickerAudio},
           {:isAvatarSticker, &encode_isAvatarSticker/2, nil},
           {:imageHash, &encode_imageHash/2, nil},
           {:isLottie, &encode_isLottie/2, nil},
@@ -402,6 +429,26 @@ defmodule WAWebProtobufSyncAction.StickerAction do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"r", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | audio:
+                  case :erlang.map_get(:audio, msg) do
+                    nil ->
+                      WAWebProtobufSyncAction.StickerAudio.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufSyncAction.StickerAudio.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
 
           <<"h", 0::1, varint_value::7, rest::binary>> ->
             value = varint_value != 0

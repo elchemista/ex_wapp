@@ -9,13 +9,19 @@ defmodule WAWebProtobufSyncAction.LidContactAction do
   end
 
   @type t :: %__MODULE__{
+          nonE2EeType: integer() | nil,
           birthday: String.t() | nil,
           username: String.t() | nil,
           firstName: String.t() | nil,
           fullName: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct birthday: nil, username: nil, firstName: nil, fullName: nil, __uf__: []
+  defstruct nonE2EeType: nil,
+            birthday: nil,
+            username: nil,
+            firstName: nil,
+            fullName: nil,
+            __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
@@ -25,6 +31,7 @@ defmodule WAWebProtobufSyncAction.LidContactAction do
                 {:birthday, 4, :optional, {:scalar, ""}, :string},
                 {:firstName, 2, :optional, {:scalar, ""}, :string},
                 {:fullName, 1, :optional, {:scalar, ""}, :string},
+                {:nonE2EeType, 5, :optional, {:scalar, 0}, :int32},
                 {:username, 3, :optional, {:scalar, ""}, :string}
               ],
               %{
@@ -79,6 +86,7 @@ defmodule WAWebProtobufSyncAction.LidContactAction do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_nonE2EeType(msg)
         |> encode_birthday(msg)
         |> encode_username(msg)
         |> encode_firstName(msg)
@@ -86,6 +94,27 @@ defmodule WAWebProtobufSyncAction.LidContactAction do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_nonE2EeType({acc, acc_size}, msg) do
+      case :erlang.map_get(:nonE2EeType, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            value = :erlang.map_get(:nonE2EeType, msg)
+
+            value_bytes =
+              if value >= 0 do
+                Protox.Varint.encode(:erlang.band(value, 4_294_967_295))
+              else
+                Protox.Varint.encode(:erlang.band(value, 18_446_744_073_709_551_615))
+              end
+          )
+
+          {["(", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
+      end
+    end
 
     defp encode_birthday({acc, acc_size}, msg) do
       case :erlang.map_get(:birthday, msg) do
@@ -154,6 +183,7 @@ defmodule WAWebProtobufSyncAction.LidContactAction do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:nonE2EeType, &encode_nonE2EeType/2, nil},
           {:birthday, &encode_birthday/2, nil},
           {:username, &encode_username/2, nil},
           {:firstName, &encode_firstName/2, nil},
@@ -210,6 +240,16 @@ defmodule WAWebProtobufSyncAction.LidContactAction do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"(", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value
+            msg = %{msg | nonE2EeType: value}
+            parse_key_value(rest, msg)
+
+          <<"(", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_int32(bytes)
+            msg = %{msg | nonE2EeType: value}
+            parse_key_value(rest, msg)
 
           <<"\"", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

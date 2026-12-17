@@ -15,8 +15,7 @@ defmodule ExWapp.Session do
   alias ExWapp.Session.Worker
 
   @typedoc "Human readable events emitted during the pairing flow."
-  @type qr_event ::
-          {:code, String.t()} | {:pairing_code, String.t()} | :success | {:error, term()}
+  @type qr_event :: Worker.qr_event()
 
   @typedoc "Session status"
   @type status :: :idle | :connecting | :handshaking | :syncing | :connected | :disconnected
@@ -64,7 +63,8 @@ defmodule ExWapp.Session do
 
   Call this after `connect/1`, once the Noise transport has entered the
   handshaking state. `:custom_code` may be supplied and must contain exactly
-  eight bytes.
+  eight bytes. Set `:show_push_notification` to `false` when requesting a
+  replacement in response to a `:pairing_code_refresh` event.
   """
   @spec request_pairing_code(GenServer.server(), String.t(), keyword()) ::
           {:ok, String.t()} | {:error, term()}

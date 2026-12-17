@@ -191,12 +191,36 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
 
   def encode(:RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH), do: 89
 
+  def encode(:AI_MUSE_JARVIS_ENVELOPE_GZIP_ENABLED), do: 90
+
+  def encode(:AI_RICH_RESPONSE_INLINE_MEDIA_LIGHTBOX_ENABLED), do: 91
+
+  def encode(:HATCH_DEVICE_NODE_HOST), do: 92
+
+  def encode(:AI_MUSE_JARVIS_PAYLOAD_GZIP_ENABLED), do: 93
+
+  def encode(:AI_RICH_RESPONSE_A2UI_CARDS_ENABLED), do: 94
+
+  def encode(:AI_RICH_RESPONSE_READ_ALOUD_LENGTH_APPROXIMATION_ENABLED), do: 95
+
+  def encode(:AI_RICH_RESPONSE_READ_ALOUD_ACTION_TRAY_ENABLED), do: 96
+
+  def encode(:RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING), do: 97
+
+  def encode(:AI_MUSE_WALLET_SETUP_UR_ENABLED), do: 98
+
+  def encode(:AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED), do: 99
+
   def encode(x), do: x
 
   @spec decode(integer()) :: atom() | integer()
   def decode(54), do: :AI_IMAGINE_UR_TO_NATIVE_LOADING_INDICATOR
 
   def decode(18), do: :WA_IG_1P_PLUGIN_RANKING_UPDATE_8
+
+  def decode(96), do: :AI_RICH_RESPONSE_READ_ALOUD_ACTION_TRAY_ENABLED
+
+  def decode(94), do: :AI_RICH_RESPONSE_A2UI_CARDS_ENABLED
 
   def decode(84), do: :RICH_RESPONSE_SOCIAL_ENTITY_PREFETCH_SCHEDULER_ENABLED
 
@@ -206,15 +230,21 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
 
   def decode(68), do: :AI_RICH_RESPONSE_EMAIL_CALENDAR_ENABLED
 
+  def decode(93), do: :AI_MUSE_JARVIS_PAYLOAD_GZIP_ENABLED
+
   def decode(34), do: :RICH_RESPONSE_UNIFIED_RESPONSE
 
   def decode(46), do: :RICH_RESPONSE_IN_APP_SURVEY
 
   def decode(52), do: :AI_IMAGINE_LOADING_INDICATOR
 
+  def decode(92), do: :HATCH_DEVICE_NODE_HOST
+
   def decode(12), do: :WA_IG_1P_PLUGIN_RANKING_UPDATE_2
 
   def decode(19), do: :WA_IG_1P_PLUGIN_RANKING_UPDATE_9
+
+  def decode(91), do: :AI_RICH_RESPONSE_INLINE_MEDIA_LIGHTBOX_ENABLED
 
   def decode(41), do: :RICH_RESPONSE_UNIFIED_SOURCES
 
@@ -228,13 +258,19 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
 
   def decode(2), do: :RICH_RESPONSE_HEADING
 
+  def decode(98), do: :AI_MUSE_WALLET_SETUP_UR_ENABLED
+
   def decode(7), do: :RICH_RESPONSE_CODE
+
+  def decode(90), do: :AI_MUSE_JARVIS_ENVELOPE_GZIP_ENABLED
 
   def decode(38), do: :RICH_RESPONSE_SIDE_BY_SIDE_SURVEY
 
   def decode(56), do: :RICH_RESPONSE_INLINE_LINKS_ENABLED
 
   def decode(61), do: :AI_SUBSCRIPTION_ENABLED
+
+  def decode(99), do: :AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED
 
   def decode(65), do: :AI_SUBSCRIPTION_METERING_ENABLED
 
@@ -278,6 +314,8 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
 
   def decode(76), do: :HATCH_CONNECTOR_ACTION_CARD_ENABLED
 
+  def decode(97), do: :RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING
+
   def decode(32), do: :QUERY_PLAN
 
   def decode(58), do: :JSON_PATCH_STREAMING
@@ -295,6 +333,8 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
   def decode(87), do: :AI_RICH_RESPONSE_READ_ALOUD_ENABLED
 
   def decode(6), do: :RICH_RESPONSE_TABLE
+
+  def decode(95), do: :AI_RICH_RESPONSE_READ_ALOUD_LENGTH_APPROXIMATION_ENABLED
 
   def decode(83), do: :HATCH_CVM_ENABLED
 
@@ -468,7 +508,17 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
       {86, :AI_INTERJECTIONS_ENABLED},
       {87, :AI_RICH_RESPONSE_READ_ALOUD_ENABLED},
       {88, :AI_RICH_RESPONSE_ITEM_LISTS_ENABLED},
-      {89, :RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH}
+      {89, :RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH},
+      {90, :AI_MUSE_JARVIS_ENVELOPE_GZIP_ENABLED},
+      {91, :AI_RICH_RESPONSE_INLINE_MEDIA_LIGHTBOX_ENABLED},
+      {92, :HATCH_DEVICE_NODE_HOST},
+      {93, :AI_MUSE_JARVIS_PAYLOAD_GZIP_ENABLED},
+      {94, :AI_RICH_RESPONSE_A2UI_CARDS_ENABLED},
+      {95, :AI_RICH_RESPONSE_READ_ALOUD_LENGTH_APPROXIMATION_ENABLED},
+      {96, :AI_RICH_RESPONSE_READ_ALOUD_ACTION_TRAY_ENABLED},
+      {97, :RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING},
+      {98, :AI_MUSE_WALLET_SETUP_UR_ENABLED},
+      {99, :AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED}
     ]
   end
 
@@ -653,6 +703,26 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
     def has_constant?(:AI_RICH_RESPONSE_ITEM_LISTS_ENABLED), do: true
 
     def has_constant?(:RICH_RESPONSE_SIDE_BY_SIDE_BUFFER_BOTH), do: true
+
+    def has_constant?(:AI_MUSE_JARVIS_ENVELOPE_GZIP_ENABLED), do: true
+
+    def has_constant?(:AI_RICH_RESPONSE_INLINE_MEDIA_LIGHTBOX_ENABLED), do: true
+
+    def has_constant?(:HATCH_DEVICE_NODE_HOST), do: true
+
+    def has_constant?(:AI_MUSE_JARVIS_PAYLOAD_GZIP_ENABLED), do: true
+
+    def has_constant?(:AI_RICH_RESPONSE_A2UI_CARDS_ENABLED), do: true
+
+    def has_constant?(:AI_RICH_RESPONSE_READ_ALOUD_LENGTH_APPROXIMATION_ENABLED), do: true
+
+    def has_constant?(:AI_RICH_RESPONSE_READ_ALOUD_ACTION_TRAY_ENABLED), do: true
+
+    def has_constant?(:RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING), do: true
+
+    def has_constant?(:AI_MUSE_WALLET_SETUP_UR_ENABLED), do: true
+
+    def has_constant?(:AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED), do: true
 
     def has_constant?(_value), do: false
   )

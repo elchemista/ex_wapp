@@ -1085,6 +1085,7 @@ defmodule ExWapp.SessionProtocolIntegrationTest do
     assert_receive {:peer_node, _,
                     %Node{
                       tag: "iq",
+                      attrs: %{"id" => request_id},
                       content: [
                         %Node{
                           tag: "link_code_companion_reg",
@@ -1093,6 +1094,20 @@ defmodule ExWapp.SessionProtocolIntegrationTest do
                       ]
                     }},
                    1000
+
+    registration = %Node{
+      tag: "link_code_companion_reg",
+      content: [%Node{tag: "link_code_pairing_ref", content: "reference"}]
+    }
+
+    :ok =
+      Transport.inject(ctx.conn, %Node{
+        tag: "iq",
+        attrs: %{"type" => "result", "id" => request_id},
+        content: [registration]
+      })
+
+    await(fn -> Store.get(ctx.store, :link_code_pairing)[:pairing_ref] == "reference" end)
 
     primary = Keys.generate_key_pair()
     ephemeral = Keys.generate_key_pair()
@@ -1128,6 +1143,16 @@ defmodule ExWapp.SessionProtocolIntegrationTest do
       ]
     }
 
+    [registration] = node.content
+    [ref | credentials] = registration.content
+    stale = %{registration | content: [%{ref | content: "previous-reference"} | credentials]}
+    :ok = Transport.inject(ctx.conn, %{node | content: [stale]})
+
+    refute_receive {:peer_node, _,
+                    %Node{content: [%Node{attrs: %{"stage" => "companion_finish"}}]}}
+
+    assert Store.get(ctx.store, :link_code_pairing).status == :pending
+
     :ok = Transport.inject(ctx.conn, node)
 
     assert_receive {:peer_node, _,
@@ -1145,6 +1170,96 @@ defmodule ExWapp.SessionProtocolIntegrationTest do
     assert byte_size(Store.get(ctx.store, :adv_secret)) == 32
     assert Store.get(ctx.store, :client_info).jid == "15550002222@s.whatsapp.net"
     assert :ok = Session.unsubscribe_qr(ctx.session, subscription)
+  end
+
+  @tag unpaired: true
+  test "only the current pairing reference can ask for a replacement phone code", ctx do
+    assert {:ok, subscription} = Session.subscribe_qr(ctx.session)
+    assert :ok = Phoenix.PubSub.subscribe(ExWapp.PubSub, "ex_wapp:session:#{ctx.id}")
+    phone = "15550002222"
+
+    assert {:error, :invalid_show_push_notification} =
+             Session.request_pairing_code(ctx.session, phone, show_push_notification: "false")
+
+    assert {:ok, "ABCD2345"} =
+             Session.request_pairing_code(ctx.session, phone, custom_code: "ABCD2345")
+
+    assert_receive {:peer_node, _,
+                    %Node{
+                      tag: "iq",
+                      attrs: %{"id" => request_id},
+                      content: [%Node{attrs: %{"stage" => "companion_hello"}}]
+                    }},
+                   1000
+
+    response = %Node{
+      tag: "iq",
+      attrs: %{"type" => "result", "id" => request_id},
+      content: [
+        %Node{
+          tag: "link_code_companion_reg",
+          content: [%Node{tag: "link_code_pairing_ref", content: "current"}]
+        }
+      ]
+    }
+
+    refresh = fn id, reference, manual ->
+      %Node{
+        tag: "notification",
+        attrs: %{"id" => id, "from" => "s.whatsapp.net", "type" => "link_code_companion_reg"},
+        content: [
+          %Node{
+            tag: "link_code_companion_reg",
+            attrs: %{"stage" => "refresh_code", "force_manual_refresh" => manual},
+            content: [%Node{tag: "link_code_pairing_ref", content: reference}]
+          }
+        ]
+      }
+    end
+
+    :ok = Transport.inject(ctx.conn, put_in(response.attrs["id"], "stale-request"))
+    :ok = Transport.inject(ctx.conn, refresh.("unexpected", "current", "false"))
+    refute_receive {:ex_wapp_qr, ^subscription, {:pairing_code_refresh, _}}
+    refute Map.has_key?(Store.get(ctx.store, :link_code_pairing), :pairing_ref)
+
+    :ok = Transport.inject(ctx.conn, response)
+    await(fn -> Store.get(ctx.store, :link_code_pairing)[:pairing_ref] == "current" end)
+    :ok = Transport.inject(ctx.conn, refresh.("manual", "current", "true"))
+
+    assert_receive {:ex_wapp_qr, ^subscription,
+                    {:pairing_code_refresh, %{force_manual_refresh: true}}}
+
+    assert_receive {:ex_wapp_session, :pairing_code_refresh, %{force_manual_refresh: true}}
+
+    :ok = Transport.inject(ctx.conn, refresh.("automatic", "current", "false"))
+
+    assert_receive {:ex_wapp_qr, ^subscription,
+                    {:pairing_code_refresh, %{force_manual_refresh: false}}}
+
+    assert {:ok, "BCDE3456"} =
+             Session.request_pairing_code(ctx.session, phone,
+               custom_code: "BCDE3456",
+               show_push_notification: false
+             )
+
+    assert_receive {:peer_node, _,
+                    %Node{
+                      tag: "iq",
+                      content: [
+                        %Node{
+                          attrs: %{
+                            "stage" => "companion_hello",
+                            "should_show_push_notification" => "false"
+                          }
+                        }
+                      ]
+                    }},
+                   1000
+
+    :ok = Transport.inject(ctx.conn, response)
+    :ok = Transport.inject(ctx.conn, refresh.("stale", "current", "false"))
+    refute_receive {:ex_wapp_qr, ^subscription, {:pairing_code_refresh, _}}
+    assert Store.get(ctx.store, :link_code_pairing).status == :pending
   end
 
   @tag runtime: [send: [confirm_timeout_ms: 30, max_silent_drop_fallback_attempts: 0]]

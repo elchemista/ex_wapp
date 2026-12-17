@@ -9,17 +9,19 @@ defmodule WAWebProtobufsE2E.PollCreationMessage.Option do
   end
 
   @type t :: %__MODULE__{
+          optionDatetime: integer() | nil,
           optionHash: String.t() | nil,
           optionName: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct optionHash: nil, optionName: nil, __uf__: []
+  defstruct optionDatetime: nil, optionHash: nil, optionName: nil, __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
               WAWebProtobufsE2E.PollCreationMessage.Option,
               :proto2,
               [
+                {:optionDatetime, 3, :optional, {:scalar, 0}, :int64},
                 {:optionHash, 2, :optional, {:scalar, ""}, :string},
                 {:optionName, 1, :optional, {:scalar, ""}, :string}
               ],
@@ -74,9 +76,28 @@ defmodule WAWebProtobufsE2E.PollCreationMessage.Option do
 
       @doc false
       def encode_internal!(msg) do
-        {[], 0} |> encode_optionHash(msg) |> encode_optionName(msg) |> encode_unknown_fields(msg)
+        {[], 0}
+        |> encode_optionDatetime(msg)
+        |> encode_optionHash(msg)
+        |> encode_optionName(msg)
+        |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_optionDatetime({acc, acc_size}, msg) do
+      case :erlang.map_get(:optionDatetime, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          value_bytes =
+            Protox.Varint.encode(
+              :erlang.band(:erlang.map_get(:optionDatetime, msg), 18_446_744_073_709_551_615)
+            )
+
+          {["\x18", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
+      end
+    end
 
     defp encode_optionHash({acc, acc_size}, msg) do
       case :erlang.map_get(:optionHash, msg) do
@@ -113,6 +134,7 @@ defmodule WAWebProtobufsE2E.PollCreationMessage.Option do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:optionDatetime, &encode_optionDatetime/2, nil},
           {:optionHash, &encode_optionHash/2, nil},
           {:optionName, &encode_optionName/2, nil}
         ])
@@ -167,6 +189,16 @@ defmodule WAWebProtobufsE2E.PollCreationMessage.Option do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\x18", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value
+            msg = %{msg | optionDatetime: value}
+            parse_key_value(rest, msg)
+
+          <<"\x18", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_int64(bytes)
+            msg = %{msg | optionDatetime: value}
+            parse_key_value(rest, msg)
 
           <<"\x12", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

@@ -770,6 +770,7 @@ defmodule ExWapp.Binary do
     defp unpack_nibble(value) when value < 10, do: <<?0 + value>>
     defp unpack_nibble(10), do: <<?->>
     defp unpack_nibble(11), do: <<?.>>
+    defp unpack_nibble(12), do: <<?:>>
     defp unpack_nibble(15), do: <<0>>
     defp unpack_nibble(value), do: raise(Error, message: "invalid nibble value #{value}")
 

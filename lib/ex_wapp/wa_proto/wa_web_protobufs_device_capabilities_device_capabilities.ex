@@ -9,6 +9,12 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities do
   end
 
   @type t :: %__MODULE__{
+          draftSync: WAWebProtobufsDeviceCapabilities.DeviceCapabilities.DraftSync.t() | nil,
+          aiMuseJarvisGzip:
+            WAWebProtobufsDeviceCapabilities.DeviceCapabilities.AiMuseJarvisGzip.t() | nil,
+          recentConversationsOnDemand:
+            WAWebProtobufsDeviceCapabilities.DeviceCapabilities.RecentConversationsOnDemand.t()
+            | nil,
           phoneNumberSharing:
             WAWebProtobufsDeviceCapabilities.DeviceCapabilities.PhoneNumberSharing.t() | nil,
           bizAiWebOnboarding:
@@ -36,7 +42,10 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities do
           chatLockSupportLevel: atom() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct phoneNumberSharing: nil,
+  defstruct draftSync: nil,
+            aiMuseJarvisGzip: nil,
+            recentConversationsOnDemand: nil,
+            phoneNumberSharing: nil,
             bizAiWebOnboarding: nil,
             hostWriteMutationSupport: nil,
             newsletterChatsMigration: nil,
@@ -59,6 +68,8 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities do
               [
                 {:aiFbidMigration, 7, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsDeviceCapabilities.DeviceCapabilities.AiFbidMigration}},
+                {:aiMuseJarvisGzip, 16, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsDeviceCapabilities.DeviceCapabilities.AiMuseJarvisGzip}},
                 {:aiThread, 6, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsDeviceCapabilities.DeviceCapabilities.AiThread}},
                 {:bizAiSettingsSync, 8, :optional, {:scalar, nil},
@@ -72,6 +83,8 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities do
                  {:enum, WAWebProtobufsDeviceCapabilities.DeviceCapabilities.ChatLockSupportLevel}},
                 {:contactRefresh, 9, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsDeviceCapabilities.DeviceCapabilities.ContactRefresh}},
+                {:draftSync, 17, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsDeviceCapabilities.DeviceCapabilities.DraftSync}},
                 {:hostWriteMutationSupport, 12, :optional, {:scalar, nil},
                  {:message,
                   WAWebProtobufsDeviceCapabilities.DeviceCapabilities.HostWriteMutationSupport}},
@@ -86,6 +99,9 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities do
                 {:phoneNumberSharing, 14, :optional, {:scalar, nil},
                  {:message,
                   WAWebProtobufsDeviceCapabilities.DeviceCapabilities.PhoneNumberSharing}},
+                {:recentConversationsOnDemand, 15, :optional, {:scalar, nil},
+                 {:message,
+                  WAWebProtobufsDeviceCapabilities.DeviceCapabilities.RecentConversationsOnDemand}},
                 {:reverseHistorySync, 10, :optional, {:scalar, nil},
                  {:message,
                   WAWebProtobufsDeviceCapabilities.DeviceCapabilities.ReverseHistorySync}},
@@ -144,6 +160,9 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_draftSync(msg)
+        |> encode_aiMuseJarvisGzip(msg)
+        |> encode_recentConversationsOnDemand(msg)
         |> encode_phoneNumberSharing(msg)
         |> encode_bizAiWebOnboarding(msg)
         |> encode_hostWriteMutationSupport(msg)
@@ -161,6 +180,77 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_draftSync({acc, acc_size}, msg) do
+      case :erlang.map_get(:draftSync, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsDeviceCapabilities.DeviceCapabilities.DraftSync} =
+              child = :erlang.map_get(:draftSync, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsDeviceCapabilities.DeviceCapabilities.DraftSync.encode_internal!(
+                child
+              )
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\x8A\x01", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
+
+    defp encode_aiMuseJarvisGzip({acc, acc_size}, msg) do
+      case :erlang.map_get(:aiMuseJarvisGzip, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsDeviceCapabilities.DeviceCapabilities.AiMuseJarvisGzip} =
+              child = :erlang.map_get(:aiMuseJarvisGzip, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsDeviceCapabilities.DeviceCapabilities.AiMuseJarvisGzip.encode_internal!(
+                child
+              )
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\x82\x01", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
+
+    defp encode_recentConversationsOnDemand({acc, acc_size}, msg) do
+      case :erlang.map_get(:recentConversationsOnDemand, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{
+              __struct__:
+                WAWebProtobufsDeviceCapabilities.DeviceCapabilities.RecentConversationsOnDemand
+            } = child = :erlang.map_get(:recentConversationsOnDemand, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsDeviceCapabilities.DeviceCapabilities.RecentConversationsOnDemand.encode_internal!(
+                child
+              )
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["z", child_size_bytes, child_bytes | acc],
+           acc_size + 1 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_phoneNumberSharing({acc, acc_size}, msg) do
       case :erlang.map_get(:phoneNumberSharing, msg) do
@@ -491,6 +581,12 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:draftSync, &encode_draftSync/2,
+           WAWebProtobufsDeviceCapabilities.DeviceCapabilities.DraftSync},
+          {:aiMuseJarvisGzip, &encode_aiMuseJarvisGzip/2,
+           WAWebProtobufsDeviceCapabilities.DeviceCapabilities.AiMuseJarvisGzip},
+          {:recentConversationsOnDemand, &encode_recentConversationsOnDemand/2,
+           WAWebProtobufsDeviceCapabilities.DeviceCapabilities.RecentConversationsOnDemand},
           {:phoneNumberSharing, &encode_phoneNumberSharing/2,
            WAWebProtobufsDeviceCapabilities.DeviceCapabilities.PhoneNumberSharing},
           {:bizAiWebOnboarding, &encode_bizAiWebOnboarding/2,
@@ -569,6 +665,78 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\x8A\x01", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | draftSync:
+                  case :erlang.map_get(:draftSync, msg) do
+                    nil ->
+                      WAWebProtobufsDeviceCapabilities.DeviceCapabilities.DraftSync.decode!(
+                        delimited
+                      )
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsDeviceCapabilities.DeviceCapabilities.DraftSync.decode!(
+                          delimited
+                        )
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
+
+          <<"\x82\x01", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | aiMuseJarvisGzip:
+                  case :erlang.map_get(:aiMuseJarvisGzip, msg) do
+                    nil ->
+                      WAWebProtobufsDeviceCapabilities.DeviceCapabilities.AiMuseJarvisGzip.decode!(
+                        delimited
+                      )
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsDeviceCapabilities.DeviceCapabilities.AiMuseJarvisGzip.decode!(
+                          delimited
+                        )
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
+
+          <<"z", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | recentConversationsOnDemand:
+                  case :erlang.map_get(:recentConversationsOnDemand, msg) do
+                    nil ->
+                      WAWebProtobufsDeviceCapabilities.DeviceCapabilities.RecentConversationsOnDemand.decode!(
+                        delimited
+                      )
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsDeviceCapabilities.DeviceCapabilities.RecentConversationsOnDemand.decode!(
+                          delimited
+                        )
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
 
           <<"r", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

@@ -90,7 +90,10 @@ defmodule ExWapp.Message.Handler.Notification do
       content: content
     }
 
-    case LinkCode.finish(Map.get(state, :store), notification) do
+    case LinkCode.handle_notification(Map.get(state, :store), notification) do
+      {:refresh, force_manual_refresh} ->
+        {:ok, state, [{:pairing_code_refresh, %{force_manual_refresh: force_manual_refresh}}]}
+
       {:ok, %{node: finish_node, jid: jid}} ->
         state =
           case Map.get(state, :pairing) do
@@ -109,7 +112,11 @@ defmodule ExWapp.Message.Handler.Notification do
          ]}
 
       {:error, reason}
-      when reason in [:missing_link_code_registration, :link_code_not_pending] ->
+      when reason in [
+             :missing_link_code_registration,
+             :link_code_not_pending,
+             :link_code_reference_mismatch
+           ] ->
         Logger.debug(
           "[PAIRING] Ignoring incomplete link-code notification: #{Log.reason(reason)}"
         )

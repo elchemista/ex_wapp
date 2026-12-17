@@ -9,18 +9,24 @@ defmodule WAWebProtobufsE2E.RequestWelcomeMessageMetadata do
   end
 
   @type t :: %__MODULE__{
+          activationVariant: non_neg_integer() | nil,
           botAgentMetadata: WAWebProtobufsAICommon.BotAgentMetadata.t() | nil,
           welcomeTrigger: atom() | nil,
           localChatState: atom() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct botAgentMetadata: nil, welcomeTrigger: nil, localChatState: nil, __uf__: []
+  defstruct activationVariant: nil,
+            botAgentMetadata: nil,
+            welcomeTrigger: nil,
+            localChatState: nil,
+            __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
               WAWebProtobufsE2E.RequestWelcomeMessageMetadata,
               :proto2,
               [
+                {:activationVariant, 4, :optional, {:scalar, 0}, :uint32},
                 {:botAgentMetadata, 3, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsAICommon.BotAgentMetadata}},
                 {:localChatState, 1, :optional, {:scalar, :EMPTY},
@@ -80,12 +86,34 @@ defmodule WAWebProtobufsE2E.RequestWelcomeMessageMetadata do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_activationVariant(msg)
         |> encode_botAgentMetadata(msg)
         |> encode_welcomeTrigger(msg)
         |> encode_localChatState(msg)
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_activationVariant({acc, acc_size}, msg) do
+      case :erlang.map_get(:activationVariant, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            value = :erlang.map_get(:activationVariant, msg)
+
+            value_bytes =
+              if value >= 0 do
+                Protox.Varint.encode(:erlang.band(value, 4_294_967_295))
+              else
+                Protox.Varint.encode(:erlang.band(value, 18_446_744_073_709_551_615))
+              end
+          )
+
+          {[" ", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
+      end
+    end
 
     defp encode_botAgentMetadata({acc, acc_size}, msg) do
       case :erlang.map_get(:botAgentMetadata, msg) do
@@ -159,6 +187,7 @@ defmodule WAWebProtobufsE2E.RequestWelcomeMessageMetadata do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:activationVariant, &encode_activationVariant/2, nil},
           {:botAgentMetadata, &encode_botAgentMetadata/2,
            WAWebProtobufsAICommon.BotAgentMetadata},
           {:welcomeTrigger, &encode_welcomeTrigger/2, nil},
@@ -215,6 +244,16 @@ defmodule WAWebProtobufsE2E.RequestWelcomeMessageMetadata do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<" ", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value
+            msg = %{msg | activationVariant: value}
+            parse_key_value(rest, msg)
+
+          <<" ", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_uint32(bytes)
+            msg = %{msg | activationVariant: value}
+            parse_key_value(rest, msg)
 
           <<"\x1A", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

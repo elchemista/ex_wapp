@@ -9,18 +9,24 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities.NewsletterChatsMig
   end
 
   @type t :: %__MODULE__{
+          channelsFolder: boolean() | nil,
           rolledBack: boolean() | nil,
           countdownEndsAt: integer() | nil,
           effectiveMigrated: boolean() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct rolledBack: nil, countdownEndsAt: nil, effectiveMigrated: nil, __uf__: []
+  defstruct channelsFolder: nil,
+            rolledBack: nil,
+            countdownEndsAt: nil,
+            effectiveMigrated: nil,
+            __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
               WAWebProtobufsDeviceCapabilities.DeviceCapabilities.NewsletterChatsMigration,
               :proto2,
               [
+                {:channelsFolder, 4, :optional, {:scalar, false}, :bool},
                 {:countdownEndsAt, 2, :optional, {:scalar, 0}, :int64},
                 {:effectiveMigrated, 1, :optional, {:scalar, false}, :bool},
                 {:rolledBack, 3, :optional, {:scalar, false}, :bool}
@@ -77,12 +83,24 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities.NewsletterChatsMig
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_channelsFolder(msg)
         |> encode_rolledBack(msg)
         |> encode_countdownEndsAt(msg)
         |> encode_effectiveMigrated(msg)
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_channelsFolder({acc, acc_size}, msg) do
+      case :erlang.map_get(:channelsFolder, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          {[" ", Protox.Encode.encode_bool(:erlang.map_get(:channelsFolder, msg)) | acc],
+           acc_size + 1 + 1}
+      end
+    end
 
     defp encode_rolledBack({acc, acc_size}, msg) do
       case :erlang.map_get(:rolledBack, msg) do
@@ -124,6 +142,7 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities.NewsletterChatsMig
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:channelsFolder, &encode_channelsFolder/2, nil},
           {:rolledBack, &encode_rolledBack/2, nil},
           {:countdownEndsAt, &encode_countdownEndsAt/2, nil},
           {:effectiveMigrated, &encode_effectiveMigrated/2, nil}
@@ -179,6 +198,16 @@ defmodule WAWebProtobufsDeviceCapabilities.DeviceCapabilities.NewsletterChatsMig
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<" ", 0::1, varint_value::7, rest::binary>> ->
+            value = varint_value != 0
+            msg = %{msg | channelsFolder: value}
+            parse_key_value(rest, msg)
+
+          <<" ", bytes::binary>> ->
+            {value, rest} = Protox.Decode.parse_bool(bytes)
+            msg = %{msg | channelsFolder: value}
+            parse_key_value(rest, msg)
 
           <<"\x18", 0::1, varint_value::7, rest::binary>> ->
             value = varint_value != 0

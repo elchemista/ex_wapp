@@ -9,12 +9,12 @@ defmodule WAWebProtobufsE2E.VpcRequestMessage do
   end
 
   @type t :: %__MODULE__{
+          token: binary() | nil,
           scopeHint: atom() | nil,
-          requestID: String.t() | nil,
           payloadSchemaVersion: non_neg_integer() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct scopeHint: nil, requestID: nil, payloadSchemaVersion: nil, __uf__: []
+  defstruct token: nil, scopeHint: nil, payloadSchemaVersion: nil, __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
@@ -22,9 +22,9 @@ defmodule WAWebProtobufsE2E.VpcRequestMessage do
               :proto2,
               [
                 {:payloadSchemaVersion, 1, :optional, {:scalar, 0}, :uint32},
-                {:requestID, 2, :optional, {:scalar, ""}, :string},
                 {:scopeHint, 3, :optional, {:scalar, :UNKNOWN},
-                 {:enum, WAWebProtobufsE2E.VpcRequestMessage.ScopeHint}}
+                 {:enum, WAWebProtobufsE2E.VpcRequestMessage.ScopeHint}},
+                {:token, 4, :optional, {:scalar, ""}, :bytes}
               ],
               %{
                 cc_enable_arenas: nil,
@@ -78,12 +78,28 @@ defmodule WAWebProtobufsE2E.VpcRequestMessage do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_token(msg)
         |> encode_scopeHint(msg)
-        |> encode_requestID(msg)
         |> encode_payloadSchemaVersion(msg)
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_token({acc, acc_size}, msg) do
+      case :erlang.map_get(:token, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            delimited = :erlang.map_get(:token, msg)
+            delimited_prefix = Protox.Varint.encode(byte_size(delimited))
+          )
+
+          {["\"", delimited_prefix, delimited | acc],
+           acc_size + 1 + (byte_size(delimited_prefix) + byte_size(delimited))}
+      end
+    end
 
     defp encode_scopeHint({acc, acc_size}, msg) do
       case :erlang.map_get(:scopeHint, msg) do
@@ -106,22 +122,6 @@ defmodule WAWebProtobufsE2E.VpcRequestMessage do
           )
 
           {["\x18", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
-      end
-    end
-
-    defp encode_requestID({acc, acc_size}, msg) do
-      case :erlang.map_get(:requestID, msg) do
-        nil ->
-          {acc, acc_size}
-
-        _value ->
-          (
-            delimited = :erlang.map_get(:requestID, msg)
-            delimited_prefix = Protox.Encode.encode_string_prefix(delimited)
-          )
-
-          {["\x12", delimited_prefix, delimited | acc],
-           acc_size + 1 + (byte_size(delimited_prefix) + byte_size(delimited))}
       end
     end
 
@@ -149,8 +149,8 @@ defmodule WAWebProtobufsE2E.VpcRequestMessage do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:token, &encode_token/2, nil},
           {:scopeHint, &encode_scopeHint/2, nil},
-          {:requestID, &encode_requestID/2, nil},
           {:payloadSchemaVersion, &encode_payloadSchemaVersion/2, nil}
         ])
       end
@@ -205,6 +205,11 @@ defmodule WAWebProtobufsE2E.VpcRequestMessage do
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
 
+          <<"\"", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+            msg = %{msg | token: delimited}
+            parse_key_value(rest, msg)
+
           <<"\x18", 0::1, varint_value::7, rest::binary>> ->
             value = WAWebProtobufsE2E.VpcRequestMessage.ScopeHint.decode(varint_value)
             msg = %{msg | scopeHint: value}
@@ -215,11 +220,6 @@ defmodule WAWebProtobufsE2E.VpcRequestMessage do
               Protox.Decode.parse_enum(bytes, WAWebProtobufsE2E.VpcRequestMessage.ScopeHint)
 
             msg = %{msg | scopeHint: value}
-            parse_key_value(rest, msg)
-
-          <<"\x12", bytes::binary>> ->
-            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
-            msg = %{msg | requestID: Protox.Decode.validate_string!(delimited)}
             parse_key_value(rest, msg)
 
           <<"\b", 0::1, varint_value::7, rest::binary>> ->

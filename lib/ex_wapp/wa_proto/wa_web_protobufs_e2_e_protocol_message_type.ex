@@ -87,6 +87,10 @@ defmodule WAWebProtobufsE2E.ProtocolMessage.Type do
 
   def encode(:GROUP_ROOT_KEY_SHARE), do: 44
 
+  def encode(:DRAFT_MESSAGE_SYNC), do: 45
+
+  def encode(:COMPANION_RECOVERY_KEY_DISTRIBUTION), do: 46
+
   def encode(x), do: x
 
   @spec decode(integer()) :: atom() | integer()
@@ -95,6 +99,8 @@ defmodule WAWebProtobufsE2E.ProtocolMessage.Type do
   def decode(4), do: :EPHEMERAL_SYNC_RESPONSE
 
   def decode(34), do: :CHAT_THEME_SETTING
+
+  def decode(46), do: :COMPANION_RECOVERY_KEY_DISTRIBUTION
 
   def decode(19), do: :BOT_FEEDBACK_MESSAGE
 
@@ -164,6 +170,8 @@ defmodule WAWebProtobufsE2E.ProtocolMessage.Type do
 
   def decode(22), do: :LID_MIGRATION_MAPPING_SYNC
 
+  def decode(45), do: :DRAFT_MESSAGE_SYNC
+
   def decode(39), do: :ACP2_SETTING
 
   def decode(x), do: x
@@ -208,7 +216,9 @@ defmodule WAWebProtobufsE2E.ProtocolMessage.Type do
       {41, :SHARED_DEVICE_CONTACT_HASH_KEY_REQUEST},
       {42, :GROUP_ROOT_KEY_REQUEST},
       {43, :MEMBERSHIP_FORM_KEY_FINGERPRINT_VERIFICATION},
-      {44, :GROUP_ROOT_KEY_SHARE}
+      {44, :GROUP_ROOT_KEY_SHARE},
+      {45, :DRAFT_MESSAGE_SYNC},
+      {46, :COMPANION_RECOVERY_KEY_DISTRIBUTION}
     ]
   end
 
@@ -289,6 +299,10 @@ defmodule WAWebProtobufsE2E.ProtocolMessage.Type do
     def has_constant?(:MEMBERSHIP_FORM_KEY_FINGERPRINT_VERIFICATION), do: true
 
     def has_constant?(:GROUP_ROOT_KEY_SHARE), do: true
+
+    def has_constant?(:DRAFT_MESSAGE_SYNC), do: true
+
+    def has_constant?(:COMPANION_RECOVERY_KEY_DISTRIBUTION), do: true
 
     def has_constant?(_value), do: false
   )

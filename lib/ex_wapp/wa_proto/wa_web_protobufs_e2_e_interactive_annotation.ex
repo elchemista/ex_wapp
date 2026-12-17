@@ -18,11 +18,13 @@ defmodule WAWebProtobufsE2E.InteractiveAnnotation do
             | {:newsletter, WAWebProtobufsE2E.ContextInfo.ForwardedNewsletterMessageInfo.t()}
             | {:embeddedAction, boolean()}
             | {:tapAction, WAWebProtobufsE2E.TapLinkAction.t()}
+            | {:pixKey, WAWebProtobufsE2E.StatusPixKey.t()}
+            | {:sticker, WAWebProtobufsE2E.StickerMessage.t()}
             | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct statusLinkType: nil,
-            action: nil,
+  defstruct action: nil,
+            statusLinkType: nil,
             embeddedContent: nil,
             shouldSkipConfirmation: nil,
             polygonVertices: [],
@@ -40,10 +42,14 @@ defmodule WAWebProtobufsE2E.InteractiveAnnotation do
                  {:message, WAWebProtobufsE2E.Location}},
                 {:newsletter, 3, :optional, {:oneof, :action},
                  {:message, WAWebProtobufsE2E.ContextInfo.ForwardedNewsletterMessageInfo}},
+                {:pixKey, 9, :optional, {:oneof, :action},
+                 {:message, WAWebProtobufsE2E.StatusPixKey}},
                 {:polygonVertices, 1, :repeated, :unpacked, {:message, WAWebProtobufsE2E.Point}},
                 {:shouldSkipConfirmation, 4, :optional, {:scalar, false}, :bool},
                 {:statusLinkType, 8, :optional, {:scalar, :RASTERIZED_LINK_PREVIEW},
                  {:enum, WAWebProtobufsE2E.InteractiveAnnotation.StatusLinkType}},
+                {:sticker, 10, :optional, {:oneof, :action},
+                 {:message, WAWebProtobufsE2E.StickerMessage}},
                 {:tapAction, 7, :optional, {:oneof, :action},
                  {:message, WAWebProtobufsE2E.TapLinkAction}}
               ],
@@ -112,6 +118,26 @@ defmodule WAWebProtobufsE2E.InteractiveAnnotation do
       case :erlang.map_get(:action, msg) do
         nil ->
           {acc, acc_size}
+
+        {:sticker, child_field_value} ->
+          (
+            %{__struct__: WAWebProtobufsE2E.StickerMessage} = child = child_field_value
+            {child_bytes, child_size} = WAWebProtobufsE2E.StickerMessage.encode_internal!(child)
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["R", child_size_bytes, child_bytes | acc],
+           acc_size + 1 + (byte_size(child_size_bytes) + child_size)}
+
+        {:pixKey, child_field_value} ->
+          (
+            %{__struct__: WAWebProtobufsE2E.StatusPixKey} = child = child_field_value
+            {child_bytes, child_size} = WAWebProtobufsE2E.StatusPixKey.encode_internal!(child)
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["J", child_size_bytes, child_bytes | acc],
+           acc_size + 1 + (byte_size(child_size_bytes) + child_size)}
 
         {:tapAction, child_field_value} ->
           (
@@ -240,6 +266,8 @@ defmodule WAWebProtobufsE2E.InteractiveAnnotation do
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
           {:oneof, :action, &encode_action/2,
+           sticker: WAWebProtobufsE2E.StickerMessage,
+           pixKey: WAWebProtobufsE2E.StatusPixKey,
            tapAction: WAWebProtobufsE2E.TapLinkAction,
            newsletter: WAWebProtobufsE2E.ContextInfo.ForwardedNewsletterMessageInfo,
            location: WAWebProtobufsE2E.Location},
@@ -305,6 +333,50 @@ defmodule WAWebProtobufsE2E.InteractiveAnnotation do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"R", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg =
+              case :erlang.map_get(:action, msg) do
+                {:sticker, previous_value} ->
+                  %{
+                    msg
+                    | action:
+                        {:sticker,
+                         Protox.MergeMessage.merge(
+                           previous_value,
+                           WAWebProtobufsE2E.StickerMessage.decode!(delimited)
+                         )}
+                  }
+
+                _no_previous ->
+                  %{msg | action: {:sticker, WAWebProtobufsE2E.StickerMessage.decode!(delimited)}}
+              end
+
+            parse_key_value(rest, msg)
+
+          <<"J", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg =
+              case :erlang.map_get(:action, msg) do
+                {:pixKey, previous_value} ->
+                  %{
+                    msg
+                    | action:
+                        {:pixKey,
+                         Protox.MergeMessage.merge(
+                           previous_value,
+                           WAWebProtobufsE2E.StatusPixKey.decode!(delimited)
+                         )}
+                  }
+
+                _no_previous ->
+                  %{msg | action: {:pixKey, WAWebProtobufsE2E.StatusPixKey.decode!(delimited)}}
+              end
+
+            parse_key_value(rest, msg)
 
           <<"@", 0::1, varint_value::7, rest::binary>> ->
             value = WAWebProtobufsE2E.InteractiveAnnotation.StatusLinkType.decode(varint_value)
