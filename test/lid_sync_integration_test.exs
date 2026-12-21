@@ -5,6 +5,7 @@ defmodule ExWapp.LIDSyncIntegrationTest do
   alias ExWapp.AppState.{Engine, LTHash}
   alias ExWapp.AppState.Engine.Codec
   alias ExWapp.Binary.Node
+  alias ExWapp.Session.JIDUtils
   alias ExWapp.Signal.{Encryption, SessionStore}
   alias ExWapp.Test.{ProtocolPeer, SignalDevice}
   alias ExWapp.Test.ProtocolTransport, as: Transport
@@ -248,7 +249,11 @@ defmodule ExWapp.LIDSyncIntegrationTest do
 
     # Receipts follow decryption and ingestion; stanza ACKs alone are insufficient.
     assert_receive {:peer_node, _, %Node{tag: "receipt", attrs: %{"id" => ^id} = attrs}}, 2_000
-    refute attrs["type"] == "retry"
+
+    expected_type =
+      if JIDUtils.strip_device(sender) == JIDUtils.strip_device(@lid), do: "peer_msg"
+
+    assert attrs["type"] == expected_type
     sender_sessions
   end
 
