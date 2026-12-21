@@ -5,6 +5,36 @@ defmodule ExWapp.Message.Handler.Inbound.DecryptorTest do
   alias ExWapp.Signal.SessionStore
   alias ExWapp.Store.Memory
 
+  test "group messages retain the device number when only the stored PN/LID mapping is available" do
+    alias ExWapp.Signal.{Encryption, SenderKey}
+    group = "120363043214477337@g.us"
+    pn = "15550001111@s.whatsapp.net"
+    lid = "90000000001@lid"
+    device = "15550001111:16@s.whatsapp.net"
+    mapping = %{{:pn_to_lid, pn} => lid, {:lid_to_pn, lid} => pn}
+    sender = Memory.new()
+    receiver = Memory.new(initial_data: %{lid_mapping: mapping})
+
+    on_exit(fn ->
+      Memory.stop(sender)
+      Memory.stop(receiver)
+    end)
+
+    assert {:ok, dist} = SenderKey.create_outbound_distribution_message(sender, group, device)
+
+    assert {:ok, 1} =
+             SenderKey.process_distributions_from_plaintext(receiver, group, device, dist)
+
+    padded = Encryption.pad_message("example")
+    assert {:ok, cipher} = SenderKey.encrypt_outbound_group_message(sender, group, device, padded)
+
+    state = %{store: receiver, signal_sessions: SessionStore.new()}
+    data = %{ciphertext: cipher, encrypted: true, enc_type: "skmsg", enc_version: "2"}
+
+    assert {:ok, %{plaintext: "example", sender_jid: ^device}, _} =
+             Decryptor.decrypt(data, state, group, "90000000001:16@lid", %{})
+  end
+
   test "normalizes an encrypted message when the store is missing" do
     message_data = %{
       encrypted: true,
