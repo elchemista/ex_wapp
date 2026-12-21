@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.12 — 2026-12-21
+
+### Changed
+
+- Advertise WhatsApp Web `2.3000.1060181872` during registration and login.
+  The Web page and service worker both reported this revision.
+- Advance the weekly protocol check to whatsmeow `c25a935` after reviewing
+  its SQL store cleanup. The protocol files are unchanged.
+
+### Fixed
+
+- Keep the sender's device number when resolving a stored phone number and
+  LID pair so group messages can use the existing sender key. Learn the pair
+  when a phone-number sender or participant supplies its LID.
+- Send a single `peer_msg` receipt for messages marked `category="peer"`
+  from another device on the same account, including messages of type `text`.
+
 ## 0.1.11 — 2026-12-17
 
 ### Changed

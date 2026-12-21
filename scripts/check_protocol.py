@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = "https://github.com/tulir/whatsmeow"
 WEB_WORKER = "https://web.whatsapp.com/sw.js"
-REVIEWED = "6986d8707c02e6ddda2962e6acc32cfe9d84243f"
+REVIEWED = "c25a935279157a7ea707528172a61b84a3709eee"
 
 # Upstream keeps most protocol handlers at the repository root.
 PROTOCOL_PATHS = [

@@ -49,7 +49,7 @@ Add ExWapp and the JSON implementation of your choice to your application:
 ```elixir
 def deps do
   [
-    {:ex_wapp, "~> 0.1.11"},
+    {:ex_wapp, "~> 0.1.12"},
     {:jason, "~> 1.4"}
   ]
 end
@@ -572,9 +572,9 @@ integrations.
 
 ### WhatsApp Web version
 
-ExWapp uses a [reviewed version](docs/protocol-reference.md#upstream-review-for-exwapp-0-1-11)
+ExWapp uses a [reviewed version](docs/protocol-reference.md#upstream-review-for-exwapp-0-1-12)
 for registration and login. Connecting requires no extra version lookup.
-To test a specific build, pass `client_version: "2.3000.1059559109"` to
+To test a specific build, pass `client_version: "2.3000.1060181872"` to
 `ExWapp.new/1` or set `runtime.protocol.client_version`. Each of the three
 components must be an integer from 1 through 4,294,967,295. Remove the
 override to pick up future library defaults.
@@ -727,11 +727,11 @@ and recovery after failures. They run without a WhatsApp account. The HTTPS
 tests require `openssl` to generate a temporary certificate authority and server
 certificate; certificate verification remains enabled.
 
-### Publishing 0.1.11 to Hex
+### Publishing 0.1.12 to Hex
 
 The release version is defined in `mix.exs`. The installation example,
-changelog and documentation source links use version `0.1.11`.
-The Git tag `v0.1.11` must identify the source commit being published.
+changelog and documentation source links use version `0.1.12`.
+The Git tag `v0.1.12` must identify the source commit being published.
 After the checks above, maintainers can inspect the local package and perform
 a publish dry run before uploading the package and documentation:
 
@@ -744,7 +744,7 @@ mix hex.publish
 The package includes source, generated protocol modules, documentation,
 the supervised-session example and license. It excludes local dependencies,
 compiled output, tests, logs and account/session stores. The generated
-`ex_wapp-0.1.11.tar` is a local build artifact and is ignored by Git.
+`ex_wapp-0.1.12.tar` is a local build artifact and is ignored by Git.
 
 ## License
 

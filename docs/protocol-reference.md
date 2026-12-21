@@ -9,6 +9,39 @@ Application developers should not build against the modules described here.
 The only supported application boundary is the `ExWapp` facade operating on a
 `%ExWapp.Client{}`.
 
+## Upstream review for ExWapp 0.1.12
+
+On 2026-12-21, [WhatsApp Web](https://web.whatsapp.com/) and its
+[service worker](https://web.whatsapp.com/sw.js) both reported `client_revision`
+`1060181872`. ExWapp advertises `2.3000.1060181872` during registration and login.
+The [whatsmeow default](https://github.com/tulir/whatsmeow/blob/c25a935279157a7ea707528172a61b84a3709eee/store/clientpayload.go)
+remains `2.3000.1059353698`. The only [upstream change since 0.1.11](https://github.com/tulir/whatsmeow/pull/1427)
+scopes SQL cleanup to one device. The protocol files are unchanged.
+
+Two reports prompted additional interoperability tests in ExWapp.
+
+- [Group messages after a switch to LID addressing](https://github.com/tulir/whatsmeow/issues/1384).
+  When a group participant sends from a LID and the envelope omits the phone
+  number, ExWapp also looks for the sender key under the matching phone number
+  with the same device suffix. This lookup requires a stored mapping that
+  agrees in both directions.
+- [Peer receipts](https://github.com/tulir/whatsmeow/issues/1364).
+  A message from another device on this account can carry `category="peer"`
+  and `type="text"`. The delivery receipt uses `peer_msg` in that case.
+  Ordinary sent-message copies still receive `sender`.
+
+Run `scripts/update_wa_protos.sh` to refresh from upstream `main`. To reproduce
+the reviewed snapshot, pin the commit when running the updater.
+
+```bash
+UPSTREAM_REF=c25a935279157a7ea707528172a61b84a3709eee scripts/update_wa_protos.sh
+```
+
+The updater refuses to overwrite tracked changes in the upstream checkout.
+`SKIP_FETCH=1` uses that checkout directly. The updater runs E2E, media,
+history, sync-action and snapshot wire tests. Run the full suite and
+maintained-code coverage afterward. Live pairing requires a WhatsApp account.
+
 ## Upstream review for ExWapp 0.1.11
 
 On 2026-12-17, both the WhatsApp Web page and its service worker reported
@@ -24,18 +57,6 @@ Labyrinth schemas are outside those entrypoints. ExWapp also decodes `:` in
 packed `NIBBLE_8` values and surfaces phone pairing refresh requests tied to
 the active registration reference.
 [Upstream changes since 0.1.10](https://github.com/tulir/whatsmeow/compare/46e3a362c91994df9abbec43137b466f8ba323f0...6986d8707c02e6ddda2962e6acc32cfe9d84243f)
-
-Run `scripts/update_wa_protos.sh` to refresh from upstream `main`. To reproduce
-the reviewed snapshot, pin the commit when running the updater.
-
-```bash
-UPSTREAM_REF=6986d8707c02e6ddda2962e6acc32cfe9d84243f scripts/update_wa_protos.sh
-```
-
-The updater refuses to overwrite tracked changes in the upstream checkout.
-`SKIP_FETCH=1` uses that checkout directly. The updater runs E2E, media,
-history, sync-action and snapshot wire tests. Run the full suite and
-maintained-code coverage afterward. Live pairing requires a WhatsApp account.
 
 ## Upstream review for ExWapp 0.1.10
 
