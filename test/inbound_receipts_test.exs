@@ -5,6 +5,22 @@ defmodule ExWapp.Message.Handler.Inbound.ReceiptsTest do
   alias ExWapp.Store
   alias ExWapp.Store.Memory
 
+  test "categorizes receipts for messages from another device on this account" do
+    from = "90000000099:3@lid"
+    store = Memory.new(initial_data: %{pairing: %{device: %{lid: "90000000099:7@lid"}}})
+    on_exit(fn -> Memory.stop(store) end)
+    state = %{store: store}
+
+    for {attrs, expected} <- [
+          {%{"type" => "text"}, "sender"},
+          {%{"type" => "peer_msg"}, "peer_msg"},
+          {%{"category" => "peer", "type" => "text"}, "peer_msg"}
+        ] do
+      assert {[{:send_receipt, ^from, "m", nil, ^expected, _}], ^state} =
+               Receipts.build_actions(from, "m", nil, attrs, %{}, state)
+    end
+  end
+
   test "plans a delivery receipt for a normalized user message" do
     from = "15550001111@s.whatsapp.net"
     state = %{marker: :unchanged}

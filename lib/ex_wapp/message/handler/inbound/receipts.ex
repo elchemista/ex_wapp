@@ -207,10 +207,15 @@ defmodule ExWapp.Message.Handler.Inbound.Receipts do
 
   @spec delivery_receipt_type(term(), map(), map()) :: binary() | nil
   defp delivery_receipt_type(from, attrs, state) do
-    if Common.normalize_jid(from) in Envelope.local_recipient_jids(state, attrs) do
-      if Map.get(attrs, "type") == "peer_msg", do: "peer_msg", else: "sender"
-    else
-      nil
+    cond do
+      attrs["category"] == "peer" or attrs["type"] == "peer_msg" ->
+        if Envelope.own_sender?(attrs, from, nil, state), do: "peer_msg"
+
+      Common.normalize_jid(from) in Envelope.local_recipient_jids(state, attrs) ->
+        "sender"
+
+      true ->
+        nil
     end
   end
 

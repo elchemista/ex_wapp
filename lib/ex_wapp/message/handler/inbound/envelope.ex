@@ -160,10 +160,10 @@ defmodule ExWapp.Message.Handler.Inbound.Envelope do
           [{String.t(), String.t()}]
   defp normalize_envelope_lid_mappings(attrs, from, participant) do
     [
-      {from, Map.get(attrs, "sender_pn")},
-      {Map.get(attrs, "sender_lid"), Map.get(attrs, "sender_pn")},
-      {participant, Map.get(attrs, "participant_pn")},
-      {Map.get(attrs, "participant_lid"), Map.get(attrs, "participant_pn")}
+      {from, attrs["sender_pn"] || attrs["sender_lid"]},
+      {attrs["sender_lid"], attrs["sender_pn"]},
+      {participant, attrs["participant_pn"] || attrs["participant_lid"]},
+      {attrs["participant_lid"], attrs["participant_pn"]}
     ]
     |> Enum.reduce([], fn {left, right}, acc ->
       case normalize_lid_mapping_pair(left, right) do
@@ -181,11 +181,14 @@ defmodule ExWapp.Message.Handler.Inbound.Envelope do
 
     cond do
       left == "" or right == "" -> nil
-      Common.lid_jid?(left) and not Common.lid_jid?(right) -> {left, right}
-      Common.lid_jid?(right) and not Common.lid_jid?(left) -> {right, left}
+      Common.lid_jid?(left) and phone_jid?(right) -> {left, right}
+      Common.lid_jid?(right) and phone_jid?(left) -> {right, left}
       true -> nil
     end
   end
+
+  @spec phone_jid?(String.t()) :: boolean()
+  defp phone_jid?(jid), do: String.ends_with?(jid, ["@s.whatsapp.net", "@hosted"])
 
   @spec sender_jids(term(), term(), map(), map()) :: [String.t()]
   defp sender_jids(from, participant, attrs, state) do
@@ -341,7 +344,17 @@ defmodule ExWapp.Message.Handler.Inbound.Envelope do
       ]
       |> Enum.reject(&is_nil/1)
 
-    mapped ++ Enum.map(mapped, &Common.strip_device_from_jid/1)
+    # Group sender keys include the device. Only reuse its number across a
+    # mapping that still agrees in both directions.
+    device = JIDUtils.device_id(jid)
+
+    device_aliases =
+      for base <- mapped,
+          is_integer(device) and device > 0,
+          normalized in JIDUtils.related_bases(base, lid_mapping),
+          do: apply_device_to_base_jid(base, device)
+
+    device_aliases ++ mapped ++ Enum.map(mapped, &Common.strip_device_from_jid/1)
   end
 
   @spec encrypted_payload_candidates(map()) :: [payload_candidate()]
