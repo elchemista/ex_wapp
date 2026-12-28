@@ -9,6 +9,7 @@ defmodule WAWebProtobufsE2E.Call do
   end
 
   @type t :: %__MODULE__{
+          serviceCallContext: WAWebProtobufsE2E.Call.ServiceCallContext.t() | nil,
           reasonForCalling: WAWebProtobufsE2E.Call.ReasonForCalling.t() | nil,
           callReason: String.t() | nil,
           callEntryPoint: non_neg_integer() | nil,
@@ -24,7 +25,8 @@ defmodule WAWebProtobufsE2E.Call do
           callKey: binary() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct reasonForCalling: nil,
+  defstruct serviceCallContext: nil,
+            reasonForCalling: nil,
             callReason: nil,
             callEntryPoint: nil,
             messageContextInfo: nil,
@@ -59,7 +61,9 @@ defmodule WAWebProtobufsE2E.Call do
                  {:message, WAWebProtobufsE2E.MessageContextInfo}},
                 {:nativeFlowCallButtonPayload, 8, :optional, {:scalar, ""}, :string},
                 {:reasonForCalling, 13, :optional, {:scalar, nil},
-                 {:message, WAWebProtobufsE2E.Call.ReasonForCalling}}
+                 {:message, WAWebProtobufsE2E.Call.ReasonForCalling}},
+                {:serviceCallContext, 14, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsE2E.Call.ServiceCallContext}}
               ],
               %{
                 cc_enable_arenas: nil,
@@ -113,6 +117,7 @@ defmodule WAWebProtobufsE2E.Call do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_serviceCallContext(msg)
         |> encode_reasonForCalling(msg)
         |> encode_callReason(msg)
         |> encode_callEntryPoint(msg)
@@ -129,6 +134,27 @@ defmodule WAWebProtobufsE2E.Call do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_serviceCallContext({acc, acc_size}, msg) do
+      case :erlang.map_get(:serviceCallContext, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsE2E.Call.ServiceCallContext} =
+              child = :erlang.map_get(:serviceCallContext, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsE2E.Call.ServiceCallContext.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["r", child_size_bytes, child_bytes | acc],
+           acc_size + 1 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_reasonForCalling({acc, acc_size}, msg) do
       case :erlang.map_get(:reasonForCalling, msg) do
@@ -364,6 +390,8 @@ defmodule WAWebProtobufsE2E.Call do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:serviceCallContext, &encode_serviceCallContext/2,
+           WAWebProtobufsE2E.Call.ServiceCallContext},
           {:reasonForCalling, &encode_reasonForCalling/2,
            WAWebProtobufsE2E.Call.ReasonForCalling},
           {:callReason, &encode_callReason/2, nil},
@@ -431,6 +459,26 @@ defmodule WAWebProtobufsE2E.Call do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"r", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | serviceCallContext:
+                  case :erlang.map_get(:serviceCallContext, msg) do
+                    nil ->
+                      WAWebProtobufsE2E.Call.ServiceCallContext.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsE2E.Call.ServiceCallContext.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
 
           <<"j", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

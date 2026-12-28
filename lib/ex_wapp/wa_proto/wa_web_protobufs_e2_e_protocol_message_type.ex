@@ -91,6 +91,8 @@ defmodule WAWebProtobufsE2E.ProtocolMessage.Type do
 
   def encode(:COMPANION_RECOVERY_KEY_DISTRIBUTION), do: 46
 
+  def encode(:WASA_PAIRING_CONFIRM), do: 47
+
   def encode(x), do: x
 
   @spec decode(integer()) :: atom() | integer()
@@ -166,6 +168,8 @@ defmodule WAWebProtobufsE2E.ProtocolMessage.Type do
 
   def decode(27), do: :LIMIT_SHARING
 
+  def decode(47), do: :WASA_PAIRING_CONFIRM
+
   def decode(26), do: :STOP_GENERATION_MESSAGE
 
   def decode(22), do: :LID_MIGRATION_MAPPING_SYNC
@@ -218,7 +222,8 @@ defmodule WAWebProtobufsE2E.ProtocolMessage.Type do
       {43, :MEMBERSHIP_FORM_KEY_FINGERPRINT_VERIFICATION},
       {44, :GROUP_ROOT_KEY_SHARE},
       {45, :DRAFT_MESSAGE_SYNC},
-      {46, :COMPANION_RECOVERY_KEY_DISTRIBUTION}
+      {46, :COMPANION_RECOVERY_KEY_DISTRIBUTION},
+      {47, :WASA_PAIRING_CONFIRM}
     ]
   end
 
@@ -303,6 +308,8 @@ defmodule WAWebProtobufsE2E.ProtocolMessage.Type do
     def has_constant?(:DRAFT_MESSAGE_SYNC), do: true
 
     def has_constant?(:COMPANION_RECOVERY_KEY_DISTRIBUTION), do: true
+
+    def has_constant?(:WASA_PAIRING_CONFIRM), do: true
 
     def has_constant?(_value), do: false
   )

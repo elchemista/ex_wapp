@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.13 — 2026-12-28
+
+### Changed
+
+- Advertise WhatsApp Web `2.3000.1060947332` during registration and login.
+- Regenerate the protocol modules from whatsmeow `64f7de6` and use the renamed
+  `WAWebProtobufsCert` package for Noise certificates.
+- Recheck older service worker revisions during a rollout. Newer revisions
+  and changes to monitored protocol files still fail the weekly check.
+
 ## 0.1.12 — 2026-12-21
 
 ### Changed

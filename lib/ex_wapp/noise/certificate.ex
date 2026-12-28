@@ -9,9 +9,9 @@ defmodule ExWapp.Noise.Certificate do
   import Bitwise
 
   alias Ed25519
-  alias WACert.CertChain
-  alias WACert.CertChain.NoiseCertificate
-  alias WACert.CertChain.NoiseCertificate.Details
+  alias WAWebProtobufsCert.CertChain
+  alias WAWebProtobufsCert.CertChain.NoiseCertificate
+  alias WAWebProtobufsCert.CertChain.NoiseCertificate.Details
 
   @wa_cert_pub_key <<0x14, 0x23, 0x75, 0x57, 0x4D, 0x0A, 0x58, 0x71, 0x66, 0xAA, 0xE7, 0x1E, 0xBE,
                      0x51, 0x64, 0x37, 0xC4, 0xA2, 0x8B, 0x73, 0xE3, 0x69, 0x5C, 0x6C, 0xE1, 0xF7,

@@ -9,11 +9,17 @@ defmodule WAWebProtobufsAICommon.BotAgentDeepLinkMetadata do
   end
 
   @type t :: %__MODULE__{
+          pairingSuite: atom() | nil,
+          pqPairingCiphertext: binary() | nil,
           clientPublicKey: binary() | nil,
           token: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct clientPublicKey: nil, token: nil, __uf__: []
+  defstruct pairingSuite: nil,
+            pqPairingCiphertext: nil,
+            clientPublicKey: nil,
+            token: nil,
+            __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
@@ -21,6 +27,9 @@ defmodule WAWebProtobufsAICommon.BotAgentDeepLinkMetadata do
               :proto2,
               [
                 {:clientPublicKey, 2, :optional, {:scalar, ""}, :bytes},
+                {:pairingSuite, 6, :optional, {:scalar, :WASA_PAIRING_SUITE_UNSPECIFIED},
+                 {:enum, WAWebProtobufsAICommon.WasaPairingSuite}},
+                {:pqPairingCiphertext, 5, :optional, {:scalar, ""}, :bytes},
                 {:token, 1, :optional, {:scalar, ""}, :string}
               ],
               %{
@@ -74,9 +83,52 @@ defmodule WAWebProtobufsAICommon.BotAgentDeepLinkMetadata do
 
       @doc false
       def encode_internal!(msg) do
-        {[], 0} |> encode_clientPublicKey(msg) |> encode_token(msg) |> encode_unknown_fields(msg)
+        {[], 0}
+        |> encode_pairingSuite(msg)
+        |> encode_pqPairingCiphertext(msg)
+        |> encode_clientPublicKey(msg)
+        |> encode_token(msg)
+        |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_pairingSuite({acc, acc_size}, msg) do
+      case :erlang.map_get(:pairingSuite, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            value =
+              WAWebProtobufsAICommon.WasaPairingSuite.encode(:erlang.map_get(:pairingSuite, msg))
+
+            value_bytes =
+              if value >= 0 do
+                Protox.Varint.encode(:erlang.band(value, 4_294_967_295))
+              else
+                Protox.Varint.encode(:erlang.band(value, 18_446_744_073_709_551_615))
+              end
+          )
+
+          {["0", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
+      end
+    end
+
+    defp encode_pqPairingCiphertext({acc, acc_size}, msg) do
+      case :erlang.map_get(:pqPairingCiphertext, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            delimited = :erlang.map_get(:pqPairingCiphertext, msg)
+            delimited_prefix = Protox.Varint.encode(byte_size(delimited))
+          )
+
+          {["*", delimited_prefix, delimited | acc],
+           acc_size + 1 + (byte_size(delimited_prefix) + byte_size(delimited))}
+      end
+    end
 
     defp encode_clientPublicKey({acc, acc_size}, msg) do
       case :erlang.map_get(:clientPublicKey, msg) do
@@ -113,6 +165,8 @@ defmodule WAWebProtobufsAICommon.BotAgentDeepLinkMetadata do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:pairingSuite, &encode_pairingSuite/2, nil},
+          {:pqPairingCiphertext, &encode_pqPairingCiphertext/2, nil},
           {:clientPublicKey, &encode_clientPublicKey/2, nil},
           {:token, &encode_token/2, nil}
         ])
@@ -167,6 +221,23 @@ defmodule WAWebProtobufsAICommon.BotAgentDeepLinkMetadata do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"0", 0::1, varint_value::7, rest::binary>> ->
+            value = WAWebProtobufsAICommon.WasaPairingSuite.decode(varint_value)
+            msg = %{msg | pairingSuite: value}
+            parse_key_value(rest, msg)
+
+          <<"0", bytes::binary>> ->
+            {value, rest} =
+              Protox.Decode.parse_enum(bytes, WAWebProtobufsAICommon.WasaPairingSuite)
+
+            msg = %{msg | pairingSuite: value}
+            parse_key_value(rest, msg)
+
+          <<"*", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+            msg = %{msg | pqPairingCiphertext: delimited}
+            parse_key_value(rest, msg)
 
           <<"\x12", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

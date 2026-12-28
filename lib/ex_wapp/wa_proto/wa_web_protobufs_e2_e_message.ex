@@ -9,6 +9,7 @@ defmodule WAWebProtobufsE2E.Message do
   end
 
   @type t :: %__MODULE__{
+          upiQrImageMessage: WAWebProtobufsE2E.UpiQrImageMessage.t() | nil,
           audioStickerPackMessage: WAWebProtobufsE2E.FutureProofMessage.t() | nil,
           paymentDetailsMessage: WAWebProtobufsE2E.PaymentDetailsMessage.t() | nil,
           instantVideoMessage: WAWebProtobufsE2E.VideoMessage.t() | nil,
@@ -135,7 +136,8 @@ defmodule WAWebProtobufsE2E.Message do
           conversation: String.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct audioStickerPackMessage: nil,
+  defstruct upiQrImageMessage: nil,
+            audioStickerPackMessage: nil,
             paymentDetailsMessage: nil,
             instantVideoMessage: nil,
             vpcRequestMessage: nil,
@@ -492,6 +494,8 @@ defmodule WAWebProtobufsE2E.Message do
                  {:message, WAWebProtobufsE2E.TemplateButtonReplyMessage}},
                 {:templateMessage, 25, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.TemplateMessage}},
+                {:upiQrImageMessage, 143, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsE2E.UpiQrImageMessage}},
                 {:videoMessage, 9, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsE2E.VideoMessage}},
                 {:viewOnceMessage, 37, :optional, {:scalar, nil},
@@ -555,6 +559,7 @@ defmodule WAWebProtobufsE2E.Message do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_upiQrImageMessage(msg)
         |> encode_audioStickerPackMessage(msg)
         |> encode_paymentDetailsMessage(msg)
         |> encode_instantVideoMessage(msg)
@@ -679,6 +684,27 @@ defmodule WAWebProtobufsE2E.Message do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_upiQrImageMessage({acc, acc_size}, msg) do
+      case :erlang.map_get(:upiQrImageMessage, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsE2E.UpiQrImageMessage} =
+              child = :erlang.map_get(:upiQrImageMessage, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsE2E.UpiQrImageMessage.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xFA\b", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_audioStickerPackMessage({acc, acc_size}, msg) do
       case :erlang.map_get(:audioStickerPackMessage, msg) do
@@ -3161,6 +3187,7 @@ defmodule WAWebProtobufsE2E.Message do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:upiQrImageMessage, &encode_upiQrImageMessage/2, WAWebProtobufsE2E.UpiQrImageMessage},
           {:audioStickerPackMessage, &encode_audioStickerPackMessage/2,
            WAWebProtobufsE2E.FutureProofMessage},
           {:paymentDetailsMessage, &encode_paymentDetailsMessage/2,
@@ -3412,6 +3439,26 @@ defmodule WAWebProtobufsE2E.Message do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\xFA\b", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | upiQrImageMessage:
+                  case :erlang.map_get(:upiQrImageMessage, msg) do
+                    nil ->
+                      WAWebProtobufsE2E.UpiQrImageMessage.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsE2E.UpiQrImageMessage.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
 
           <<"\xF2\b", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

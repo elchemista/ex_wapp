@@ -9,6 +9,7 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
   end
 
   @type t :: %__MODULE__{
+          wasaPairingConfirm: WAWebProtobufsAICommon.WasaPairingConfirm.t() | nil,
           companionRecoveryKeyDistribution:
             WAWebProtobufsE2E.CompanionRecoveryKeyDistribution.t() | nil,
           draftMessageSync: WAWebProtobufsE2E.DraftMessageSync.t() | nil,
@@ -62,7 +63,8 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
           key: WACommon.MessageKey.t() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct companionRecoveryKeyDistribution: nil,
+  defstruct wasaPairingConfirm: nil,
+            companionRecoveryKeyDistribution: nil,
             draftMessageSync: nil,
             messageEditDisplayType: nil,
             groupRootKeyShare: nil,
@@ -178,7 +180,9 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
                  {:message, WAWebProtobufsE2E.SharedDeviceContactHashKeyShare}},
                 {:timestampMS, 15, :optional, {:scalar, 0}, :int64},
                 {:type, 2, :optional, {:scalar, :REVOKE},
-                 {:enum, WAWebProtobufsE2E.ProtocolMessage.Type}}
+                 {:enum, WAWebProtobufsE2E.ProtocolMessage.Type}},
+                {:wasaPairingConfirm, 45, :optional, {:scalar, nil},
+                 {:message, WAWebProtobufsAICommon.WasaPairingConfirm}}
               ],
               %{
                 cc_enable_arenas: nil,
@@ -232,6 +236,7 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_wasaPairingConfirm(msg)
         |> encode_companionRecoveryKeyDistribution(msg)
         |> encode_draftMessageSync(msg)
         |> encode_messageEditDisplayType(msg)
@@ -275,6 +280,27 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_wasaPairingConfirm({acc, acc_size}, msg) do
+      case :erlang.map_get(:wasaPairingConfirm, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            %{__struct__: WAWebProtobufsAICommon.WasaPairingConfirm} =
+              child = :erlang.map_get(:wasaPairingConfirm, msg)
+
+            {child_bytes, child_size} =
+              WAWebProtobufsAICommon.WasaPairingConfirm.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xEA\x02", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_companionRecoveryKeyDistribution({acc, acc_size}, msg) do
       case :erlang.map_get(:companionRecoveryKeyDistribution, msg) do
@@ -1087,6 +1113,8 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:wasaPairingConfirm, &encode_wasaPairingConfirm/2,
+           WAWebProtobufsAICommon.WasaPairingConfirm},
           {:companionRecoveryKeyDistribution, &encode_companionRecoveryKeyDistribution/2,
            WAWebProtobufsE2E.CompanionRecoveryKeyDistribution},
           {:draftMessageSync, &encode_draftMessageSync/2, WAWebProtobufsE2E.DraftMessageSync},
@@ -1211,6 +1239,26 @@ defmodule WAWebProtobufsE2E.ProtocolMessage do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\xEA\x02", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | wasaPairingConfirm:
+                  case :erlang.map_get(:wasaPairingConfirm, msg) do
+                    nil ->
+                      WAWebProtobufsAICommon.WasaPairingConfirm.decode!(delimited)
+
+                    previous_value ->
+                      Protox.MergeMessage.merge(
+                        previous_value,
+                        WAWebProtobufsAICommon.WasaPairingConfirm.decode!(delimited)
+                      )
+                  end
+            }
+
+            parse_key_value(rest, msg)
 
           <<"\xE2\x02", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

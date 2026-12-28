@@ -3,9 +3,9 @@ defmodule ExWapp.NoiseCertificateTest do
 
   alias ExWapp.Noise.Certificate
   alias ExWapp.Signal.Keys
-  alias WACert.CertChain
-  alias WACert.CertChain.NoiseCertificate
-  alias WACert.CertChain.NoiseCertificate.Details
+  alias WAWebProtobufsCert.CertChain
+  alias WAWebProtobufsCert.CertChain.NoiseCertificate
+  alias WAWebProtobufsCert.CertChain.NoiseCertificate.Details
 
   @pub Base.decode16!("0537C2BB45CAC4CF3DDD0D41FD6B6F1733F9D182031E4AE98EF3477B680993BA57",
          case: :mixed

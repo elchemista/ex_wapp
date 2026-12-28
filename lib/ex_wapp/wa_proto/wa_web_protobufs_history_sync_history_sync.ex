@@ -9,6 +9,7 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
   end
 
   @type t :: %__MODULE__{
+          chatModeFutureProofStates: [WAWebProtobufsHistorySync.ChatModeFutureProofState.t()],
           spieKey: binary() | nil,
           omittedConversationMetadataSnapshotID: String.t() | nil,
           omittedConversationMetadata:
@@ -36,7 +37,8 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
           syncType: atom() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct spieKey: nil,
+  defstruct chatModeFutureProofStates: [],
+            spieKey: nil,
             omittedConversationMetadataSnapshotID: nil,
             omittedConversationMetadata: nil,
             favoriteStickers: [],
@@ -73,6 +75,8 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
                  {:enum, WAWebProtobufsHistorySync.HistorySync.BotAIWaitListState}},
                 {:callLogRecords, 13, :repeated, :unpacked,
                  {:message, WAWebProtobufSyncAction.CallLogRecord}},
+                {:chatModeFutureProofStates, 33, :repeated, :unpacked,
+                 {:message, WAWebProtobufsHistorySync.ChatModeFutureProofState}},
                 {:chunkOrder, 5, :optional, {:scalar, 0}, :uint32},
                 {:companionMetaNonce, 16, :optional, {:scalar, ""}, :string},
                 {:conversations, 2, :repeated, :unpacked,
@@ -158,6 +162,7 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_chatModeFutureProofStates(msg)
         |> encode_spieKey(msg)
         |> encode_omittedConversationMetadataSnapshotID(msg)
         |> encode_omittedConversationMetadata(msg)
@@ -185,6 +190,17 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_chatModeFutureProofStates({acc, acc_size}, msg) do
+      case :erlang.map_get(:chatModeFutureProofStates, msg) do
+        [] ->
+          {acc, acc_size}
+
+        values ->
+          {value_bytes, value_size} = encode_repeated_33(values, [], 0)
+          {[value_bytes | acc], acc_size + value_size}
+      end
+    end
 
     defp encode_spieKey({acc, acc_size}, msg) do
       case :erlang.map_get(:spieKey, msg) do
@@ -559,6 +575,28 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
     end
 
     (
+      defp encode_repeated_33([], acc, size), do: {acc, size}
+
+      defp encode_repeated_33([value | rest], acc, size) do
+        (
+          (
+            %{__struct__: WAWebProtobufsHistorySync.ChatModeFutureProofState} = child = value
+
+            {child_bytes, child_size} =
+              WAWebProtobufsHistorySync.ChatModeFutureProofState.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          value_bytes = [child_size_bytes, child_bytes]
+          value_bytes_size = byte_size(child_size_bytes) + child_size
+        )
+
+        encode_repeated_33(rest, [acc, "\x8A\x02", value_bytes], size + 2 + value_bytes_size)
+      end
+    )
+
+    (
       defp encode_repeated_22([], acc, size), do: {acc, size}
 
       defp encode_repeated_22([value | rest], acc, size) do
@@ -772,6 +810,8 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:chatModeFutureProofStates, &encode_chatModeFutureProofStates/2,
+           WAWebProtobufsHistorySync.ChatModeFutureProofState},
           {:spieKey, &encode_spieKey/2, nil},
           {:omittedConversationMetadataSnapshotID,
            &encode_omittedConversationMetadataSnapshotID/2, nil},
@@ -832,6 +872,15 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
     (
       @spec parse_key_value(binary(), struct()) :: struct()
       defp parse_key_value(<<>>, msg) do
+        msg =
+          case :erlang.map_get(:chatModeFutureProofStates, msg) do
+            [_first, _second | _tail] = values ->
+              %{msg | chatModeFutureProofStates: :lists.reverse(values)}
+
+            _empty_or_single ->
+              msg
+          end
+
         msg =
           case :erlang.map_get(:favoriteStickers, msg) do
             [_first, _second | _tail] = values ->
@@ -926,6 +975,19 @@ defmodule WAWebProtobufsHistorySync.HistorySync do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\x8A\x02", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg = %{
+              msg
+              | chatModeFutureProofStates: [
+                  WAWebProtobufsHistorySync.ChatModeFutureProofState.decode!(delimited)
+                  | :erlang.map_get(:chatModeFutureProofStates, msg)
+                ]
+            }
+
+            parse_key_value(rest, msg)
 
           <<"\xDA\x01", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

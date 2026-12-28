@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = "https://github.com/tulir/whatsmeow"
 WEB_WORKER = "https://web.whatsapp.com/sw.js"
-REVIEWED = "c25a935279157a7ea707528172a61b84a3709eee"
+REVIEWED = "64f7de68a738bd9960b30bad8072fb460454f478"
 
 # Upstream keeps most protocol handlers at the repository root.
 PROTOCOL_PATHS = [
@@ -48,6 +48,20 @@ def web_revision(local_file):
     if not match:
         raise ValueError("Could not read client_revision in the WhatsApp Web service worker")
     return match[1].decode("ascii")
+
+
+def web_version(local, worker_file):
+    revision = int(web_revision(worker_file))
+    # During rollouts the same URL can still serve the previous build.
+    # Never retry away a newer revision or fetch when using an offline file.
+    if worker_file is None:
+        pinned = int(local.rsplit(".", 1)[-1])
+        for _ in range(2):
+            if revision >= pinned:
+                break
+            print(f"Web revision {revision} is older than {pinned}. Rechecking.\n")
+            revision = max(revision, int(web_revision(None)))
+    return f"2.3000.{revision}"
 
 
 def check(repo, worker_file):
@@ -87,7 +101,7 @@ def check(repo, worker_file):
     print(f"[Compare {REVIEWED[:7]} with {candidate[:7]}]({url})\n")
     # whatsmeow's compiled default can lag its GetLatestVersion result.
     # The Git diff independently monitors changes to store/clientpayload.go.
-    live = f"2.3000.{web_revision(worker_file)}"
+    live = web_version(local, worker_file)
     print(f"ExWapp: `{local}`. WhatsApp Web: `{live}`. whatsmeow default: `{upstream}`.\n")
     if changes:
         print("Changed protocol files:\n\n```text")

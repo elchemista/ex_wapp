@@ -27,12 +27,12 @@ OUT_DIR="lib/ex_wapp/wa_proto"
 # Every proto set the project generates. waE2E transitively pulls in
 # waCommon, waAdv, waCompanionReg, waMmsRetry, waStatusAttributions and
 # waAICommon*; waHistorySync pulls in waSyncAction, waWeb and
-# waChatLockSettings; waCert and waWa6 are standalone.
+# waChatLockSettings; waWa6 imports waCert for the server auth profile.
 ENTRYPOINTS=(
   "$UPSTREAM_DIR/proto/waE2E/WAWebProtobufsE2E.proto"
   "$UPSTREAM_DIR/proto/waHistorySync/WAWebProtobufsHistorySync.proto"
   "$UPSTREAM_DIR/proto/waSyncAction/WAWebProtobufSyncAction.proto"
-  "$UPSTREAM_DIR/proto/waCert/WACert.proto"
+  "$UPSTREAM_DIR/proto/waCert/WAWebProtobufsCert.proto"
   "$UPSTREAM_DIR/proto/waWa6/WAWebProtobufsWa6.proto"
 )
 

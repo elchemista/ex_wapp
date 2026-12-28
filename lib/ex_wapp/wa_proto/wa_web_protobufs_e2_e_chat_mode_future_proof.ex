@@ -10,9 +10,11 @@ defmodule WAWebProtobufsE2E.ChatModeFutureProof do
 
   @type t :: %__MODULE__{
           chatMode: atom() | nil,
+          trigger:
+            {:internalPilot, WAWebProtobufsE2E.ChatModeFutureProof.InternalPilotTrigger.t()} | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct chatMode: nil, __uf__: []
+  defstruct trigger: nil, chatMode: nil, __uf__: []
 
   (
     @schema Protox.MessageSchema.expand!(
@@ -20,7 +22,9 @@ defmodule WAWebProtobufsE2E.ChatModeFutureProof do
               :proto2,
               [
                 {:chatMode, 1, :optional, {:scalar, :NOTIFIED},
-                 {:enum, WAWebProtobufsE2E.ChatModeFutureProof.ChatMode}}
+                 {:enum, WAWebProtobufsE2E.ChatModeFutureProof.ChatMode}},
+                {:internalPilot, 20, :optional, {:oneof, :trigger},
+                 {:message, WAWebProtobufsE2E.ChatModeFutureProof.InternalPilotTrigger}}
               ],
               %{
                 cc_enable_arenas: nil,
@@ -72,8 +76,31 @@ defmodule WAWebProtobufsE2E.ChatModeFutureProof do
       end
 
       @doc false
-      def encode_internal!(msg), do: {[], 0} |> encode_chatMode(msg) |> encode_unknown_fields(msg)
+      def encode_internal!(msg) do
+        {[], 0} |> encode_trigger(msg) |> encode_chatMode(msg) |> encode_unknown_fields(msg)
+      end
     )
+
+    defp encode_trigger({acc, acc_size}, msg) do
+      case :erlang.map_get(:trigger, msg) do
+        nil ->
+          {acc, acc_size}
+
+        {:internalPilot, child_field_value} ->
+          (
+            %{__struct__: WAWebProtobufsE2E.ChatModeFutureProof.InternalPilotTrigger} =
+              child = child_field_value
+
+            {child_bytes, child_size} =
+              WAWebProtobufsE2E.ChatModeFutureProof.InternalPilotTrigger.encode_internal!(child)
+
+            child_size_bytes = Protox.Varint.encode(child_size)
+          )
+
+          {["\xA2\x01", child_size_bytes, child_bytes | acc],
+           acc_size + 2 + (byte_size(child_size_bytes) + child_size)}
+      end
+    end
 
     defp encode_chatMode({acc, acc_size}, msg) do
       case :erlang.map_get(:chatMode, msg) do
@@ -101,7 +128,11 @@ defmodule WAWebProtobufsE2E.ChatModeFutureProof do
 
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
-        Protox.Encode.find_invalid_field!(msg, [{:chatMode, &encode_chatMode/2, nil}])
+        Protox.Encode.find_invalid_field!(msg, [
+          {:oneof, :trigger, &encode_trigger/2,
+           internalPilot: WAWebProtobufsE2E.ChatModeFutureProof.InternalPilotTrigger},
+          {:chatMode, &encode_chatMode/2, nil}
+        ])
       end
 
       defp encode_diagnose!(_malformed_input), do: :ok
@@ -153,6 +184,37 @@ defmodule WAWebProtobufsE2E.ChatModeFutureProof do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"\xA2\x01", bytes::binary>> ->
+            {delimited, rest} = Protox.Decode.parse_delimited(bytes)
+
+            msg =
+              case :erlang.map_get(:trigger, msg) do
+                {:internalPilot, previous_value} ->
+                  %{
+                    msg
+                    | trigger:
+                        {:internalPilot,
+                         Protox.MergeMessage.merge(
+                           previous_value,
+                           WAWebProtobufsE2E.ChatModeFutureProof.InternalPilotTrigger.decode!(
+                             delimited
+                           )
+                         )}
+                  }
+
+                _no_previous ->
+                  %{
+                    msg
+                    | trigger:
+                        {:internalPilot,
+                         WAWebProtobufsE2E.ChatModeFutureProof.InternalPilotTrigger.decode!(
+                           delimited
+                         )}
+                  }
+              end
+
+            parse_key_value(rest, msg)
 
           <<"\b", 0::1, varint_value::7, rest::binary>> ->
             value = WAWebProtobufsE2E.ChatModeFutureProof.ChatMode.decode(varint_value)
