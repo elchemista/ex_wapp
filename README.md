@@ -572,9 +572,9 @@ integrations.
 
 ### WhatsApp Web version
 
-ExWapp uses a [reviewed version](docs/protocol-reference.md#upstream-review-for-exwapp-0-1-12)
+ExWapp uses a [reviewed version](docs/protocol-reference.md#current-protocol-snapshot)
 for registration and login. Connecting requires no extra version lookup.
-To test a specific build, pass `client_version: "2.3000.1060181872"` to
+To test a specific build, pass `client_version: "2.3000.1060947332"` to
 `ExWapp.new/1` or set `runtime.protocol.client_version`. Each of the three
 components must be an integer from 1 through 4,294,967,295. Remove the
 override to pick up future library defaults.

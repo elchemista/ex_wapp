@@ -9,6 +9,34 @@ Application developers should not build against the modules described here.
 The only supported application boundary is the `ExWapp` facade operating on a
 `%ExWapp.Client{}`.
 
+## Current protocol snapshot
+
+On 2026-12-28, [WhatsApp Web](https://web.whatsapp.com/) and its
+[service worker](https://web.whatsapp.com/sw.js) both served revision
+`1060947332`. ExWapp advertises `2.3000.1060947332` during registration and
+login. The [whatsmeow default](https://github.com/tulir/whatsmeow/blob/64f7de68a738bd9960b30bad8072fb460454f478/store/clientpayload.go)
+is `2.3000.1060380832`.
+
+The [upstream changes since 0.1.12](https://github.com/tulir/whatsmeow/compare/c25a935279157a7ea707528172a61b84a3709eee...64f7de68a738bd9960b30bad8072fb460454f478)
+rename the certificate package to `WAWebProtobufsCert`. The client hello now
+shares an optional authentication profile with the certificate details.
+ExWapp keeps its existing handshake and signature checks. The 837 generated
+modules also include fields for chat mode history, service calls, UPI QR
+images and WASA pairing. The upstream scheduled message handlers and the
+standalone AI TEE schema are outside ExWapp's current feature set.
+
+Run `scripts/update_wa_protos.sh` to refresh from upstream `main`. To reproduce
+the reviewed snapshot, pin the commit when running the updater.
+
+```bash
+UPSTREAM_REF=64f7de68a738bd9960b30bad8072fb460454f478 scripts/update_wa_protos.sh
+```
+
+The updater refuses to overwrite tracked changes in the upstream checkout.
+`SKIP_FETCH=1` uses that checkout directly. The updater runs E2E, media,
+history, sync-action and snapshot wire tests. Run the full suite and
+maintained-code coverage afterward. Live pairing requires a WhatsApp account.
+
 ## Upstream review for ExWapp 0.1.12
 
 On 2026-12-21, [WhatsApp Web](https://web.whatsapp.com/) and its
@@ -29,18 +57,6 @@ Two reports prompted additional interoperability tests in ExWapp.
   A message from another device on this account can carry `category="peer"`
   and `type="text"`. The delivery receipt uses `peer_msg` in that case.
   Ordinary sent-message copies still receive `sender`.
-
-Run `scripts/update_wa_protos.sh` to refresh from upstream `main`. To reproduce
-the reviewed snapshot, pin the commit when running the updater.
-
-```bash
-UPSTREAM_REF=c25a935279157a7ea707528172a61b84a3709eee scripts/update_wa_protos.sh
-```
-
-The updater refuses to overwrite tracked changes in the upstream checkout.
-`SKIP_FETCH=1` uses that checkout directly. The updater runs E2E, media,
-history, sync-action and snapshot wire tests. Run the full suite and
-maintained-code coverage afterward. Live pairing requires a WhatsApp account.
 
 ## Upstream review for ExWapp 0.1.11
 
@@ -82,7 +98,10 @@ locally for the same report. The script checks two independent sources.
   handlers. Review the linked diff and regenerate affected schemas before
   advancing the commit.
 - It compares the service worker's live revision with the default in
-  `ExWapp.Config`. When they differ, confirm the revision on the WhatsApp Web
+  `ExWapp.Config`. During a rollout the worker may still serve an older build.
+  If the revision is older, the check retries up to twice and uses the highest
+  revision observed. A newer revision fails immediately. When the versions
+  differ, confirm the revision on the WhatsApp Web
   page, then update the default and its verification date together. Test
   registration and login with `mix test test/noise_client_payload_test.exs`.
 

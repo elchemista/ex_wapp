@@ -211,6 +211,12 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
 
   def encode(:AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED), do: 99
 
+  def encode(:AI_MUSE_CONNECTOR_RECONNECT_CARD_ENABLED), do: 100
+
+  def encode(:HATCH_SECURE_CREDENTIAL_PROVIDERS_ENABLED), do: 101
+
+  def encode(:AI_MUSE_WALLET_CHECKOUT_APPROVAL_ENABLED), do: 102
+
   def encode(x), do: x
 
   @spec decode(integer()) :: atom() | integer()
@@ -248,6 +254,8 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
 
   def decode(41), do: :RICH_RESPONSE_UNIFIED_SOURCES
 
+  def decode(100), do: :AI_MUSE_CONNECTOR_RECONNECT_CARD_ENABLED
+
   def decode(29), do: :STREAMING_DISAGGREGATION
 
   def decode(13), do: :WA_IG_1P_PLUGIN_RANKING_UPDATE_3
@@ -283,6 +291,8 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
   def decode(44), do: :RICH_RESPONSE_UR_MEDIA_GRID_ENABLED
 
   def decode(10), do: :WA_IG_1P_PLUGIN_RANKING_CONTROL
+
+  def decode(101), do: :HATCH_SECURE_CREDENTIAL_PROVIDERS_ENABLED
 
   def decode(23), do: :AI_STUDIO_UGC_MEMORY
 
@@ -397,6 +407,8 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
   def decode(26), do: :RICH_RESPONSE_INLINE_REELS
 
   def decode(51), do: :RICH_RESPONSE_UR_ZEITGEIST_CAROUSEL
+
+  def decode(102), do: :AI_MUSE_WALLET_CHECKOUT_APPROVAL_ENABLED
 
   def decode(22), do: :RICH_RESPONSE_GRID_IMAGE
 
@@ -518,7 +530,10 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
       {96, :AI_RICH_RESPONSE_READ_ALOUD_ACTION_TRAY_ENABLED},
       {97, :RICH_RESPONSE_SIDE_BY_SIDE_PARALLEL_STREAMING},
       {98, :AI_MUSE_WALLET_SETUP_UR_ENABLED},
-      {99, :AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED}
+      {99, :AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED},
+      {100, :AI_MUSE_CONNECTOR_RECONNECT_CARD_ENABLED},
+      {101, :HATCH_SECURE_CREDENTIAL_PROVIDERS_ENABLED},
+      {102, :AI_MUSE_WALLET_CHECKOUT_APPROVAL_ENABLED}
     ]
   end
 
@@ -723,6 +738,12 @@ defmodule WAWebProtobufsAICommon.BotCapabilityMetadata.BotCapabilityType do
     def has_constant?(:AI_MUSE_WALLET_SETUP_UR_ENABLED), do: true
 
     def has_constant?(:AI_MUSE_WALLET_SETUP_ADD_CARD_ENABLED), do: true
+
+    def has_constant?(:AI_MUSE_CONNECTOR_RECONNECT_CARD_ENABLED), do: true
+
+    def has_constant?(:HATCH_SECURE_CREDENTIAL_PROVIDERS_ENABLED), do: true
+
+    def has_constant?(:AI_MUSE_WALLET_CHECKOUT_APPROVAL_ENABLED), do: true
 
     def has_constant?(_value), do: false
   )

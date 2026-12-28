@@ -10,6 +10,7 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
 
   @type t :: %__MODULE__{
           internalMetadata: binary() | nil,
+          streamPhase: atom() | nil,
           promptTemplateMetadata: WAWebProtobufsAICommon.BotPromptTemplateMetadata.t() | nil,
           responsePartMetadata: WAWebProtobufsAICommon.BotResponsePartMetadata.t() | nil,
           interjectionMetadata: WAWebProtobufsAICommon.BotInterjectionMetadata.t() | nil,
@@ -64,6 +65,7 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
   defstruct internalMetadata: nil,
+            streamPhase: nil,
             promptTemplateMetadata: nil,
             responsePartMetadata: nil,
             interjectionMetadata: nil,
@@ -193,6 +195,8 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
                  {:message, WAWebProtobufsAICommon.BotSessionMetadata}},
                 {:sessionTransparencyMetadata, 33, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsAICommon.SessionTransparencyMetadata}},
+                {:streamPhase, 48, :optional, {:scalar, :UNSPECIFIED},
+                 {:enum, WAWebProtobufsAICommon.BotMetadata.StreamPhase}},
                 {:subscriptionUpsellMetadata, 41, :optional, {:scalar, nil},
                  {:message, WAWebProtobufsAICommon.AISubscriptionUpsellMetadata}},
                 {:suggestedPromptMetadata, 4, :optional, {:scalar, nil},
@@ -256,6 +260,7 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
       def encode_internal!(msg) do
         {[], 0}
         |> encode_internalMetadata(msg)
+        |> encode_streamPhase(msg)
         |> encode_promptTemplateMetadata(msg)
         |> encode_responsePartMetadata(msg)
         |> encode_interjectionMetadata(msg)
@@ -319,6 +324,30 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
 
           {["\xBA>", delimited_prefix, delimited | acc],
            acc_size + 2 + (byte_size(delimited_prefix) + byte_size(delimited))}
+      end
+    end
+
+    defp encode_streamPhase({acc, acc_size}, msg) do
+      case :erlang.map_get(:streamPhase, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            value =
+              WAWebProtobufsAICommon.BotMetadata.StreamPhase.encode(
+                :erlang.map_get(:streamPhase, msg)
+              )
+
+            value_bytes =
+              if value >= 0 do
+                Protox.Varint.encode(:erlang.band(value, 4_294_967_295))
+              else
+                Protox.Varint.encode(:erlang.band(value, 18_446_744_073_709_551_615))
+              end
+          )
+
+          {["\x80\x03", value_bytes | acc], acc_size + 2 + byte_size(value_bytes)}
       end
     end
 
@@ -1249,6 +1278,7 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
           {:internalMetadata, &encode_internalMetadata/2, nil},
+          {:streamPhase, &encode_streamPhase/2, nil},
           {:promptTemplateMetadata, &encode_promptTemplateMetadata/2,
            WAWebProtobufsAICommon.BotPromptTemplateMetadata},
           {:responsePartMetadata, &encode_responsePartMetadata/2,
@@ -1384,6 +1414,18 @@ defmodule WAWebProtobufsAICommon.BotMetadata do
           <<"\xBA>", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)
             msg = %{msg | internalMetadata: delimited}
+            parse_key_value(rest, msg)
+
+          <<"\x80\x03", 0::1, varint_value::7, rest::binary>> ->
+            value = WAWebProtobufsAICommon.BotMetadata.StreamPhase.decode(varint_value)
+            msg = %{msg | streamPhase: value}
+            parse_key_value(rest, msg)
+
+          <<"\x80\x03", bytes::binary>> ->
+            {value, rest} =
+              Protox.Decode.parse_enum(bytes, WAWebProtobufsAICommon.BotMetadata.StreamPhase)
+
+            msg = %{msg | streamPhase: value}
             parse_key_value(rest, msg)
 
           <<"\xFA\x02", bytes::binary>> ->

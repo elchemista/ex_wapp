@@ -9,6 +9,7 @@ defmodule WAWebProtobufsWa6.HandshakeMessage.ClientHello do
   end
 
   @type t :: %__MODULE__{
+          serverAuthProfile: atom() | nil,
           extendedEphemeral: binary() | nil,
           pqMode: atom() | nil,
           simulateXxkemFs: boolean() | nil,
@@ -21,7 +22,8 @@ defmodule WAWebProtobufsWa6.HandshakeMessage.ClientHello do
           ephemeral: binary() | nil,
           __uf__: [{non_neg_integer(), Protox.Types.tag(), binary()}]
         }
-  defstruct extendedEphemeral: nil,
+  defstruct serverAuthProfile: nil,
+            extendedEphemeral: nil,
             pqMode: nil,
             simulateXxkemFs: nil,
             sendServerHelloPaddedBytes: nil,
@@ -46,6 +48,8 @@ defmodule WAWebProtobufsWa6.HandshakeMessage.ClientHello do
                 {:pqMode, 9, :optional, {:scalar, :HANDSHAKE_PQ_MODE_UNKNOWN},
                  {:enum, WAWebProtobufsWa6.HandshakeMessage.HandshakePqMode}},
                 {:sendServerHelloPaddedBytes, 7, :optional, {:scalar, false}, :bool},
+                {:serverAuthProfile, 12, :optional, {:scalar, :CERTIFICATE_PROFILE_UNSPECIFIED},
+                 {:enum, WAWebProtobufsCert.CertChain.NoiseCertificate.Details.CertificateProfile}},
                 {:simulateXxkemFs, 8, :optional, {:scalar, false}, :bool},
                 {:static, 2, :optional, {:scalar, ""}, :bytes},
                 {:useExtended, 4, :optional, {:scalar, false}, :bool}
@@ -102,6 +106,7 @@ defmodule WAWebProtobufsWa6.HandshakeMessage.ClientHello do
       @doc false
       def encode_internal!(msg) do
         {[], 0}
+        |> encode_serverAuthProfile(msg)
         |> encode_extendedEphemeral(msg)
         |> encode_pqMode(msg)
         |> encode_simulateXxkemFs(msg)
@@ -115,6 +120,30 @@ defmodule WAWebProtobufsWa6.HandshakeMessage.ClientHello do
         |> encode_unknown_fields(msg)
       end
     )
+
+    defp encode_serverAuthProfile({acc, acc_size}, msg) do
+      case :erlang.map_get(:serverAuthProfile, msg) do
+        nil ->
+          {acc, acc_size}
+
+        _value ->
+          (
+            value =
+              WAWebProtobufsCert.CertChain.NoiseCertificate.Details.CertificateProfile.encode(
+                :erlang.map_get(:serverAuthProfile, msg)
+              )
+
+            value_bytes =
+              if value >= 0 do
+                Protox.Varint.encode(:erlang.band(value, 4_294_967_295))
+              else
+                Protox.Varint.encode(:erlang.band(value, 18_446_744_073_709_551_615))
+              end
+          )
+
+          {["`", value_bytes | acc], acc_size + 1 + byte_size(value_bytes)}
+      end
+    end
 
     defp encode_extendedEphemeral({acc, acc_size}, msg) do
       case :erlang.map_get(:extendedEphemeral, msg) do
@@ -274,6 +303,7 @@ defmodule WAWebProtobufsWa6.HandshakeMessage.ClientHello do
     (
       defp encode_diagnose!(%{__struct__: __MODULE__} = msg) do
         Protox.Encode.find_invalid_field!(msg, [
+          {:serverAuthProfile, &encode_serverAuthProfile/2, nil},
           {:extendedEphemeral, &encode_extendedEphemeral/2, nil},
           {:pqMode, &encode_pqMode/2, nil},
           {:simulateXxkemFs, &encode_simulateXxkemFs/2, nil},
@@ -336,6 +366,25 @@ defmodule WAWebProtobufsWa6.HandshakeMessage.ClientHello do
 
           <<0::5, _wire_type::3, _rest::binary>> ->
             raise %Protox.IllegalTagError{}
+
+          <<"`", 0::1, varint_value::7, rest::binary>> ->
+            value =
+              WAWebProtobufsCert.CertChain.NoiseCertificate.Details.CertificateProfile.decode(
+                varint_value
+              )
+
+            msg = %{msg | serverAuthProfile: value}
+            parse_key_value(rest, msg)
+
+          <<"`", bytes::binary>> ->
+            {value, rest} =
+              Protox.Decode.parse_enum(
+                bytes,
+                WAWebProtobufsCert.CertChain.NoiseCertificate.Details.CertificateProfile
+              )
+
+            msg = %{msg | serverAuthProfile: value}
+            parse_key_value(rest, msg)
 
           <<"R", bytes::binary>> ->
             {delimited, rest} = Protox.Decode.parse_delimited(bytes)

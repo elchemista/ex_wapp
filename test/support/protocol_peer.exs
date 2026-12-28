@@ -4,9 +4,9 @@ defmodule ExWapp.Test.ProtocolPeer do
   alias ExWapp.Signal.Keys
   alias ExWapp.Transport.Frame
   alias WAWebProtobufsWa6.HandshakeMessage
-  alias WACert.CertChain
-  alias WACert.CertChain.NoiseCertificate
-  alias WACert.CertChain.NoiseCertificate.Details
+  alias WAWebProtobufsCert.CertChain
+  alias WAWebProtobufsCert.CertChain.NoiseCertificate
+  alias WAWebProtobufsCert.CertChain.NoiseCertificate.Details
 
   def new do
     root = Keys.generate_key_pair()

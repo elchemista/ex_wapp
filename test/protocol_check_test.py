@@ -63,6 +63,27 @@ class ProtocolComparisonTest(unittest.TestCase):
         self.config.write_text("@default_client_version %{primary: 2, secondary: 3000, tertiary: 100}")
         self.assertEqual(self.check(), 1)
 
+    def test_only_older_live_revisions_are_rechecked_during_a_rollout(self):
+        self.worker = None
+        with patch.object(protocol, "web_revision", side_effect=["99", "123"]):
+            self.assertEqual(self.check(), 0)
+        with patch.object(protocol, "web_revision", side_effect=["122", "124"]):
+            self.assertEqual(self.check(), 1)
+            self.assertIn("2.3000.124", self.report.getvalue())
+        with patch.object(protocol, "web_revision", side_effect=["124"]):
+            self.assertEqual(self.check(), 1)
+
+    def test_consistently_older_revisions_still_fail_and_offline_files_are_read_once(self):
+        self.worker = None
+        with patch.object(protocol, "web_revision", side_effect=["121", "122", "120"]):
+            self.assertEqual(self.check(), 1)
+            self.assertIn("WhatsApp Web: `2.3000.122`", self.report.getvalue())
+
+        self.worker = self.repo.parent / "sw.js"
+        with patch.object(protocol, "web_revision", return_value="120") as read:
+            self.assertEqual(self.check(), 1)
+            read.assert_called_once_with(self.worker)
+
     def test_proto_changes_and_live_web_drift_are_detected_independently(self):
         self.worker.write_text('{"client_revision":124}')
         self.assertEqual(self.check(), 1)
