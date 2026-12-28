@@ -9,7 +9,7 @@ Application developers should not build against the modules described here.
 The only supported application boundary is the `ExWapp` facade operating on a
 `%ExWapp.Client{}`.
 
-## Current protocol snapshot
+## Upstream review for ExWapp 0.1.13
 
 On 2026-12-28, [WhatsApp Web](https://web.whatsapp.com/) and its
 [service worker](https://web.whatsapp.com/sw.js) both served revision
